@@ -38,14 +38,21 @@
     li { margin-bottom: 6px; }
     .lead { font-size: 1.12rem; color: var(--soft); }
     code { font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #bae6fd; overflow-wrap: break-word; }
-    /* Fragmentos copiados de index.html. Los comentarios van más apagados que el código. */
+    /* Fragmentos copiados de index.html. */
     pre {
       margin: 0 0 16px; padding: 14px 16px; overflow-x: auto;
       background: #0a1020; border: 1px solid var(--line); border-radius: 8px;
       line-height: 1.55; font-size: 0.88rem; tab-size: 2;
     }
     pre code { font-size: inherit; color: #e2e8f0; overflow-wrap: normal; font-variant-ligatures: none; }
-    pre .k { color: #8c9db5; }
+    /* Colores del código. Las clases hljs-* las añade highlight.js. */
+    .hljs-comment { color: #8c9db5; }
+    .hljs-keyword { color: #f0abfc; }
+    .hljs-number, .hljs-literal { color: #fdba74; }
+    .hljs-string { color: #86efac; }
+    .hljs-title, .hljs-built_in { color: #7dd3fc; }
+    .hljs-variable, .hljs-property, .hljs-attr { color: #fde68a; }
+    .hljs-subst { color: #e2e8f0; }
     figure { margin: 22px 0 26px; }
     figure img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
     figcaption { margin-top: 8px; font-size: 0.9rem; line-height: 1.5; color: var(--soft); }
@@ -91,6 +98,7 @@
   <div class="toc">
     <a class="back" href="index.html">← Ir a la aplicación</a>
     <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
       <li><a href="#mapa">La pantalla y su código</a></li>
       <li><a href="#idea">1. Qué es una red neuronal</a></li>
       <li><a href="#entrada">2. Del dibujo a 256 números</a></li>
@@ -115,6 +123,16 @@
 </header>
 
 <main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Pulsa <strong>Cargar ejemplos base y entrenar</strong>. Hasta entonces, la red responde al azar.</li>
+    <li>Dibuja un número en la pizarra. La predicción cambia mientras dibujas.</li>
+    <li>Si se equivoca, pulsa el botón del dígito correcto: aprenderá de tu dibujo.</li>
+  </ol>
+  <p>Todo ocurre en tu navegador: los dibujos no se envían a ningún sitio y se pierden al cerrar o recargar la página.</p>
+</section>
 
 <section id="mapa">
   <h2>La pantalla y su código</h2>
@@ -190,10 +208,10 @@
     <li><code>endDraw</code> se ejecuta al soltar: termina el trazo.</li>
   </ul>
   <p>Las tres últimas piden además una nueva predicción con <code>scheduleLivePrediction()</code>. Por eso la respuesta cambia mientras dibujas.</p>
-  <pre tabindex="0"><code>function moveDraw(e) {
+  <pre tabindex="0"><code class="language-javascript">function moveDraw(e) {
   if (!drawing) return;
   if (e.cancelable) e.preventDefault();
-  <span class="k">// p: nuevo punto del trazo.</span>
+  // p: nuevo punto del trazo.
   const p = getPos(e);
   ctx.lineTo(p.x, p.y);
   ctx.stroke();
@@ -218,11 +236,11 @@
     </div>
   </div>
   <p><strong>Paso 1.</strong> Recorre todos los píxeles y se queda con los extremos de los que están pintados:</p>
-  <pre tabindex="0"><code>let minX = w, minY = h, maxX = -1, maxY = -1;
+  <pre tabindex="0"><code class="language-javascript">let minX = w, minY = h, maxX = -1, maxY = -1;
 for (let y = 0; y &lt; h; y++) {
   for (let x = 0; x &lt; w; x++) {
-    <span class="k">// Basta con mirar el canal rojo, porque la imagen es en blanco y negro.</span>
-    <span class="k">// El umbral 25 descarta los píxeles casi negros.</span>
+    // Basta con mirar el canal rojo, porque la imagen es en blanco y negro.
+    // El umbral 25 descarta los píxeles casi negros.
     if (data[(y * w + x) * 4] &gt; 25) {
       if (x &lt; minX) minX = x;
       if (y &lt; minY) minY = y;
@@ -232,17 +250,17 @@ for (let y = 0; y &lt; h; y++) {
   }
 }</code></pre>
   <p><strong>Paso 2.</strong> Deja 2 píxeles de margen por lado, así que quedan 12 para el número. De las dos reducciones posibles, a lo ancho y a lo alto, elige la menor, para que quepa entero sin deformarse:</p>
-  <pre tabindex="0"><code>const pad = 2;
-<span class="k">// targetSize: espacio disponible para el número (16 - 2 - 2 = 12).</span>
+  <pre tabindex="0"><code class="language-javascript">const pad = 2;
+// targetSize: espacio disponible para el número (16 - 2 - 2 = 12).
 const targetSize = GRID - pad * 2;
-<span class="k">// scale: factor de reducción. Se usa el menor para que quepa sin deformarse.</span>
+// scale: factor de reducción. Se usa el menor para que quepa sin deformarse.
 const scale = Math.min(targetSize / boxW, targetSize / boxH);</code></pre>
   <p><strong>Pasos 3 y 4.</strong> Copia el recorte ya reducido y convierte cada brillo, que va de 0 a 255, en un valor de 0 a 1:</p>
-  <pre tabindex="0"><code>pCtx.drawImage(sourceCanvas, minX, minY, boxW, boxH, offsetX, offsetY, drawW, drawH);
+  <pre tabindex="0"><code class="language-javascript">pCtx.drawImage(sourceCanvas, minX, minY, boxW, boxH, offsetX, offsetY, drawW, drawH);
 
-<span class="k">// outData: píxeles RGBA de la miniatura resultante.</span>
+// outData: píxeles RGBA de la miniatura resultante.
 const outData = pCtx.getImageData(0, 0, GRID, GRID).data;
-<span class="k">// inputs: canal rojo de cada píxel, pasado de 0..255 a 0..1.</span>
+// inputs: canal rojo de cada píxel, pasado de 0..255 a 0..1.
 const inputs = new Array(INPUT_SIZE);
 for (let i = 0; i &lt; INPUT_SIZE; i++) {
   inputs[i] = outData[i * 4] / 255;
@@ -257,26 +275,26 @@ return inputs;</code></pre>
 <section id="red">
   <h2>3. Crear la red</h2>
   <p>El tamaño de la red lo fijan cuatro constantes:</p>
-  <pre tabindex="0"><code>const GRID = 16;
-<span class="k">// Número de entradas: un valor de brillo por píxel.</span>
-const INPUT_SIZE = GRID * GRID; <span class="k">// 256</span>
-<span class="k">// Número de neuronas ocultas. Más neuronas = más capacidad, pero más cálculo.</span>
+  <pre tabindex="0"><code class="language-javascript">const GRID = 16;
+// Número de entradas: un valor de brillo por píxel.
+const INPUT_SIZE = GRID * GRID; // 256
+// Número de neuronas ocultas. Más neuronas = más capacidad, pero más cálculo.
 const HIDDEN_SIZE = 32;
-<span class="k">// Número de salidas: una por cada dígito del 0 al 9.</span>
+// Número de salidas: una por cada dígito del 0 al 9.
 const OUTPUT_SIZE = 10;</code></pre>
   <p>La clase <code>NeuralNetwork</code> guarda la red. Su <code>constructor</code> prepara cuatro listas de números:</p>
-  <pre tabindex="0"><code><span class="k">// Pesos entrada -&gt; oculta: wIH[h][i] conecta el píxel i con la oculta h (32×256).</span>
+  <pre tabindex="0"><code class="language-javascript">// Pesos entrada -&gt; oculta: wIH[h][i] conecta el píxel i con la oculta h (32×256).
 this.wIH = Array.from({ length: hiddenSize }, () =&gt;
   Array.from({ length: inputSize }, () =&gt; randWeight(0.35))
 );
-<span class="k">// Sesgo de cada oculta: valor que se suma siempre, sea cual sea la entrada.</span>
+// Sesgo de cada oculta: valor que se suma siempre, sea cual sea la entrada.
 this.bH = Array.from({ length: hiddenSize }, () =&gt; randWeight(0.1));
 
-<span class="k">// Pesos oculta -&gt; salida: wHO[o][h] conecta la oculta h con la salida o (10×32).</span>
+// Pesos oculta -&gt; salida: wHO[o][h] conecta la oculta h con la salida o (10×32).
 this.wHO = Array.from({ length: outputSize }, () =&gt;
   Array.from({ length: hiddenSize }, () =&gt; randWeight(0.35))
 );
-<span class="k">// Sesgo de cada neurona de salida.</span>
+// Sesgo de cada neurona de salida.
 this.bO = Array.from({ length: outputSize }, () =&gt; randWeight(0.1));</code></pre>
   <div class="scroll"><table>
     <tr><th>Nombre</th><th>Qué guarda</th><th class="n">Cantidad</th></tr>
@@ -299,9 +317,9 @@ this.bO = Array.from({ length: outputSize }, () =&gt; randWeight(0.1));</code></
   <p>El método <code>forward</code> recibe los 256 números y devuelve la probabilidad de cada dígito. Lo seguimos con valores reales: los del 3 de la primera captura, con la red ya entrenada.</p>
 
   <h3>Paso 1: las 32 neuronas ocultas miran el dibujo</h3>
-  <pre tabindex="0"><code>const hidden = new Array(this.hiddenSize);
+  <pre tabindex="0"><code class="language-javascript">const hidden = new Array(this.hiddenSize);
 for (let h = 0; h &lt; this.hiddenSize; h++) {
-  <span class="k">// sum: acumulador; empieza en el sesgo y suma cada píxel por su peso.</span>
+  // sum: acumulador; empieza en el sesgo y suma cada píxel por su peso.
   let sum = this.bH[h];
   for (let i = 0; i &lt; this.inputSize; i++) {
     sum += inputs[i] * this.wIH[h][i];
@@ -310,7 +328,7 @@ for (let h = 0; h &lt; this.hiddenSize; h++) {
 }</code></pre>
   <p>Cada neurona empieza con su sesgo y suma cada píxel multiplicado por su peso. Un píxel negro vale 0 y no aporta nada: solo cuentan los que has pintado.</p>
   <p>La suma puede dar cualquier número. La función <code>sigmoid</code> la comprime entre 0 («no veo lo mío») y 1 («lo veo clarísimo»):</p>
-  <pre tabindex="0"><code>function sigmoid(x) {
+  <pre tabindex="0"><code class="language-javascript">function sigmoid(x) {
   return 1 / (1 + Math.exp(-x));
 }</code></pre>
   <figure>
@@ -327,9 +345,9 @@ for (let h = 0; h &lt; this.hiddenSize; h++) {
 
   <h3>Paso 2: cada dígito cuenta sus puntos</h3>
   <p>Las neuronas de salida repiten la operación, pero sus entradas son las 32 activaciones. El total es una puntuación, que en el código se llama <code>logits</code>:</p>
-  <pre tabindex="0"><code>const logits = new Array(this.outputSize);
+  <pre tabindex="0"><code class="language-javascript">const logits = new Array(this.outputSize);
 for (let o = 0; o &lt; this.outputSize; o++) {
-  <span class="k">// sum: igual que antes, pero ahora las entradas son las neuronas ocultas.</span>
+  // sum: igual que antes, pero ahora las entradas son las neuronas ocultas.
   let sum = this.bO[o];
   for (let h = 0; h &lt; this.hiddenSize; h++) {
     sum += hidden[h] * this.wHO[o][h];
@@ -350,13 +368,13 @@ for (let o = 0; o &lt; this.outputSize; o++) {
 
   <h3>Paso 3: de puntos a probabilidades</h3>
   <p>Las puntuaciones pueden ser negativas y no suman nada concreto. <code>softmax</code> las convierte en diez porcentajes que suman 100:</p>
-  <pre tabindex="0"><code>function softmax(logits) {
-  <span class="k">// max: puntuación más alta. Restarla no altera el resultado y evita que</span>
-  <span class="k">// Math.exp desborde a Infinity con números grandes.</span>
+  <pre tabindex="0"><code class="language-javascript">function softmax(logits) {
+  // max: puntuación más alta. Restarla no altera el resultado y evita que
+  // Math.exp desborde a Infinity con números grandes.
   const max = Math.max(...logits);
-  <span class="k">// exps: exponencial de cada puntuación; todas positivas, y realza las mayores.</span>
+  // exps: exponencial de cada puntuación; todas positivas, y realza las mayores.
   const exps = logits.map(v =&gt; Math.exp(v - max));
-  <span class="k">// sum: total por el que se divide para que las probabilidades sumen 1.</span>
+  // sum: total por el que se divide para que las probabilidades sumen 1.
   const sum = exps.reduce((a, b) =&gt; a + b, 0);
   return exps.map(v =&gt; v / sum);
 }</code></pre>
@@ -387,7 +405,7 @@ for (let o = 0; o &lt; this.outputSize; o++) {
 
   <h3>Pasos 1 y 2: predecir y comparar</h3>
   <p>La respuesta correcta se escribe con el mismo formato que la salida: un 1 en su dígito y ceros en el resto. De eso se encarga <code>makeOneHot</code>; para el 3 devuelve <code>[0,0,0,1,0,0,0,0,0,0]</code>. El error es una resta:</p>
-  <pre tabindex="0"><code>const outDeltas = new Array(this.outputSize);
+  <pre tabindex="0"><code class="language-javascript">const outDeltas = new Array(this.outputSize);
 for (let o = 0; o &lt; this.outputSize; o++) {
   outDeltas[o] = targets[o] - probs[o];
 }</code></pre>
@@ -401,7 +419,7 @@ for (let o = 0; o &lt; this.outputSize; o++) {
 
   <h3>Paso 3: repartir la culpa hacia atrás</h3>
   <p>Sabemos cuánto falló cada dígito, pero ¿cuánta responsabilidad tiene cada neurona oculta? La que está unida a un dígito por un peso grande influyó más en él, así que le toca más parte de su error:</p>
-  <pre tabindex="0"><code>const hiddenErrors = new Array(this.hiddenSize).fill(0);
+  <pre tabindex="0"><code class="language-javascript">const hiddenErrors = new Array(this.hiddenSize).fill(0);
 for (let h = 0; h &lt; this.hiddenSize; h++) {
   for (let o = 0; o &lt; this.outputSize; o++) {
     hiddenErrors[h] += outDeltas[o] * this.wHO[o][h];
@@ -412,8 +430,8 @@ for (let h = 0; h &lt; this.hiddenSize; h++) {
   <h3>Pasos 4 y 5: corregir los pesos</h3>
   <p>Cada peso de la capa de salida se mueve según esta regla:</p>
   <div class="formula">peso += tasa de aprendizaje × error × activación de origen</div>
-  <pre tabindex="0"><code><span class="k">// Paso 4: corregir pesos y sesgos de la capa de salida.</span>
-<span class="k">// Corrección = tasa de aprendizaje × error × activación de origen.</span>
+  <pre tabindex="0"><code class="language-javascript">// Paso 4: corregir pesos y sesgos de la capa de salida.
+// Corrección = tasa de aprendizaje × error × activación de origen.
 for (let o = 0; o &lt; this.outputSize; o++) {
   for (let h = 0; h &lt; this.hiddenSize; h++) {
     this.wHO[o][h] += this.lr * outDeltas[o] * hidden[h];
@@ -426,12 +444,12 @@ for (let o = 0; o &lt; this.outputSize; o++) {
     <li>La <strong>tasa de aprendizaje</strong> (<code>lr</code>, 0,12) limita el tamaño del paso. Si es muy alta, cada ejemplo borra lo aprendido con el anterior; si es muy baja, se avanza despacísimo.</li>
   </ul>
   <p>Con los pesos de los píxeles se hace lo mismo, con un factor más:</p>
-  <pre tabindex="0"><code><span class="k">// Paso 5: corregir pesos y sesgos de la capa oculta.</span>
+  <pre tabindex="0"><code class="language-javascript">// Paso 5: corregir pesos y sesgos de la capa oculta.
 for (let h = 0; h &lt; this.hiddenSize; h++) {
-  <span class="k">// hDelta: error de la neurona ajustado por la pendiente de su sigmoide.</span>
+  // hDelta: error de la neurona ajustado por la pendiente de su sigmoide.
   const hDelta = hiddenErrors[h] * dSigmoid(hidden[h]);
   for (let i = 0; i &lt; this.inputSize; i++) {
-    <span class="k">// Un píxel negro (0) no modifica su peso: no ha influido en el resultado.</span>
+    // Un píxel negro (0) no modifica su peso: no ha influido en el resultado.
     this.wIH[h][i] += this.lr * hDelta * inputs[i];
   }
   this.bH[h] += this.lr * hDelta;
@@ -446,12 +464,12 @@ for (let h = 0; h &lt; this.hiddenSize; h++) {
 
   <h3>Fabricar los ejemplos</h3>
   <p><code>generateBaseDataset</code> escribe cada dígito con 5 tipografías, 2 grosores y 3 variantes: 10 × 5 × 2 × 3 = 300. Cada imagen pasa por <code>canvasToCenteredGrid</code>, igual que tus dibujos, y se guarda en <code>dataset</code> junto a su respuesta (<code>label</code>):</p>
-  <pre tabindex="0"><code>for (let digit = 0; digit &lt;= 9; digit++) {
+  <pre tabindex="0"><code class="language-javascript">for (let digit = 0; digit &lt;= 9; digit++) {
   for (const fontName of fonts) {
     for (const weight of ["bold", "normal"]) {
       for (let v = 0; v &lt; VARIANTS; v++) {
         drawDistortedDigit(oCtx, digit, `${weight} 200px ${fontName}`);
-        <span class="k">// inputs: el dígito ya convertido en 256 valores.</span>
+        // inputs: el dígito ya convertido en 256 valores.
         const inputs = canvasToCenteredGrid(off, oCtx);
         dataset.push({ inputs, label: digit, isBase: true });
       }
@@ -459,11 +477,11 @@ for (let h = 0; h &lt; this.hiddenSize; h++) {
   }
 }</code></pre>
   <p>Las letras de imprenta son demasiado perfectas. <code>drawDistortedDigit</code> las gira, inclina, estrecha y engorda al azar, dentro de los márgenes que le da <code>randomBetween</code>:</p>
-  <pre tabindex="0"><code><span class="k">// Giro de hasta unos 11 grados a cada lado.</span>
+  <pre tabindex="0"><code class="language-javascript">// Giro de hasta unos 11 grados a cada lado.
 c.rotate(randomBetween(-0.2, 0.2));
-<span class="k">// Inclinación lateral, como una letra cursiva.</span>
+// Inclinación lateral, como una letra cursiva.
 c.transform(1, 0, randomBetween(-0.2, 0.2), 1, 0, 0);
-<span class="k">// Más estrecho o más ancho.</span>
+// Más estrecho o más ancho.
 c.scale(randomBetween(0.7, 1.1), 1);</code></pre>
   <figure>
     <img src="capturas/ejemplos-base.webp" width="714" height="294" alt="Cuarenta ejemplos base: cuatro versiones deformadas de cada dígito" loading="lazy" />
@@ -471,10 +489,10 @@ c.scale(randomBetween(0.7, 1.1), 1);</code></pre>
   </figure>
 
   <h3>Repasarlos 90 veces</h3>
-  <pre tabindex="0"><code>function trainEpochs(epochs = 80) {
+  <pre tabindex="0"><code class="language-javascript">function trainEpochs(epochs = 80) {
   for (let e = 0; e &lt; epochs; e++) {
-    <span class="k">// shuffled: copia desordenada, para que la red no dependa del orden de los</span>
-    <span class="k">// ejemplos. Es una mezcla sencilla, no perfectamente uniforme.</span>
+    // shuffled: copia desordenada, para que la red no dependa del orden de los
+    // ejemplos. Es una mezcla sencilla, no perfectamente uniforme.
     const shuffled = [...dataset].sort(() =&gt; Math.random() - 0.5);
     for (const sample of shuffled) {
       nn.train(sample.inputs, makeOneHot(sample.label));
@@ -507,7 +525,7 @@ c.scale(randomBetween(0.7, 1.1), 1);</code></pre>
     <figcaption>Antes: dice que es un 9, con un 99 %. Está muy segura y se equivoca.</figcaption>
   </figure>
   <p>Al pulsar el botón <strong>4</strong> <span class="num">5</span> se ejecuta esto:</p>
-  <pre tabindex="0"><code><span class="k">// inputs: el dibujo actual convertido en 256 valores.</span>
+  <pre tabindex="0"><code class="language-javascript">// inputs: el dibujo actual convertido en 256 valores.
 const inputs = getInputsFromBoard();
 if (inputs.every(v =&gt; v === 0)) {
   statusDiv.textContent = "Dibuja un número primero en la pizarra.";
@@ -540,7 +558,7 @@ runPrediction();</code></pre>
     <figcaption>Las líneas destacadas llegan al 3, el ganador. Debajo están los mismos puntos de la tabla del apartado 4: #8, #14 y #26.</figcaption>
   </figure>
   <p><code>drawNetwork</code> pinta el esquema entero. Para cada conexión calcula su aportación, que es la misma multiplicación del paso 2 de <code>forward</code>:</p>
-  <pre tabindex="0"><code>const value = nn.wHO[o][i] * (hidden ? hidden[i] : 0.5);</code></pre>
+  <pre tabindex="0"><code class="language-javascript">const value = nn.wHO[o][i] * (hidden ? hidden[i] : 0.5);</code></pre>
   <ul>
     <li><strong class="pos">Azul</strong>: suma puntos al dígito. <strong class="neg">Rojo</strong>: se los resta.</li>
     <li><strong>Grosor</strong>: tamaño de la aportación.</li>
@@ -576,10 +594,10 @@ runPrediction();</code></pre>
       <p>En este caso, el verde más vivo coincide con el centro y la curva derecha del 3: ahí está lo que más la activa.</p>
     </div>
   </div>
-  <pre tabindex="0"><code>const weights = nn.wIH[hIdx];
+  <pre tabindex="0"><code class="language-javascript">const weights = nn.wIH[hIdx];
 paintSignedGrid(filterCtx, weights);
 
-<span class="k">// pixels: la miniatura actual, que es justo lo que recibe la red.</span>
+// pixels: la miniatura actual, que es justo lo que recibe la red.
 const pixels = pCtx.getImageData(0, 0, GRID, GRID).data;
 paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] / 255));</code></pre>
   <p><code>drawNeuronFilter</code> prepara los dos mapas y <code>paintSignedGrid</code> los colorea. Es normal que el filtro parezca ruido: los pesos nacieron al azar, y los de zonas donde casi nunca hay trazo apenas se han corregido.</p>
@@ -595,7 +613,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <li>Actualiza las barras, el esquema y los mapas.</li>
   </ol>
   <p>Al mover el ratón pueden llegar muchos avisos seguidos. <code>scheduleLivePrediction</code> evita repetir el trabajo: hace como mucho una predicción por cada refresco de la pantalla.</p>
-  <pre tabindex="0"><code>function scheduleLivePrediction() {
+  <pre tabindex="0"><code class="language-javascript">function scheduleLivePrediction() {
   if (livePending) return;
   livePending = true;
   requestAnimationFrame(() =&gt; {
@@ -611,7 +629,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <tr><td>Cargar ejemplos base y entrenar</td><td><code>generateBaseDataset</code>, <code>trainEpochs(90)</code> y <code>runPrediction</code></td><td>Sí, aprende</td></tr>
     <tr><td>0 – 9</td><td>Guarda el dibujo, <code>trainEpochs(35)</code> y <code>runPrediction</code></td><td>Sí, aprende</td></tr>
     <tr><td>Reiniciar red</td><td>Crea otra <code>NeuralNetwork</code> y vacía <code>dataset</code></td><td>Sí, lo olvida todo</td></tr>
-    <tr><td>Ayuda</td><td>Abre la ayuda rápida, que enlaza con esta página</td><td>No</td></tr>
+    <tr><td>? (ayuda)</td><td>Abre esta página en otra pestaña</td><td>No</td></tr>
   </table></div>
 </section>
 
@@ -700,5 +718,8 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
 </section>
 
 </main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
 </body>
 </html>

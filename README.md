@@ -19,9 +19,8 @@ git clone https://github.com/malbot042/neurona.git
 2. Dibuja un número en la pizarra. La predicción cambia mientras dibujas.
 3. Si se equivoca, pulsa el botón del dígito correcto: aprenderá de tu dibujo.
 
-El botón **Ayuda** de la página explica cómo interpretar todo lo que se ve. Desde
-ahí se abre [`ayuda.html`](https://malbot042.github.io/neurona/ayuda.html), un
-tutorial con capturas que recorre el código paso a paso.
+El botón **?** abre [la ayuda](https://malbot042.github.io/neurona/ayuda.html), un
+tutorial con capturas que explica todo lo que se ve y recorre el código paso a paso.
 
 ## Qué muestra
 

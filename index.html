@@ -101,39 +101,13 @@
 
     /* Título de la página con el botón de ayuda a la derecha. */
     .title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .title-row button { flex-shrink: 0; }
-    /* Ventana de ayuda: la cabecera queda fija y solo se desplaza el contenido. */
-    #helpDialog {
-      width: min(720px, calc(100vw - 24px)); max-height: 88vh; padding: 0; overflow: hidden;
-      background: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 12px;
+    /* Enlace a la ayuda, con aspecto de botón redondo. */
+    #btnHelp {
+      flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center;
+      background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 50%;
+      font-size: 1.1rem; font-weight: 700; text-decoration: none;
     }
-    /* Solo con [open]: si no, display:flex la mostraría también cerrada. */
-    #helpDialog[open] { display: flex; flex-direction: column; }
-    #helpDialog::backdrop { background: rgba(2, 6, 23, 0.75); }
-    .help-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 12px 18px; border-bottom: 1px solid #334155;
-    }
-    .help-head h2 { font-size: 1.15rem; margin: 0; }
-    .help-body { padding: 4px 18px 20px; overflow-y: auto; font-size: 0.94rem; line-height: 1.55; }
-    .help-body h3 { font-size: 1.02rem; color: #7dd3fc; margin: 20px 0 6px; }
-    .help-body p { margin: 6px 0; }
-    .help-body ul, .help-body ol { margin: 6px 0; padding-left: 22px; }
-    .help-body li { margin-bottom: 5px; }
-    .help-body a { color: #7dd3fc; }
-    /* Capturas de la ayuda. */
-    .help-body figure { margin: 12px 0; }
-    .help-body img { display: block; max-width: 100%; height: auto; border: 1px solid #475569; border-radius: 8px; }
-    .help-body figcaption { font-size: 0.85rem; color: #94a3b8; margin-top: 6px; }
-    /* Enlace al tutorial completo, con aspecto de botón. */
-    .help-body a.help-link {
-      display: block; margin: 14px 0; padding: 11px 14px; border-radius: 8px;
-      background: #2563eb; color: #fff; font-weight: 600; text-align: center; text-decoration: none;
-    }
-    .help-body a.help-link:hover { background: #1d4ed8; }
-    /* Colores de la leyenda, iguales a los del esquema y el filtro. */
-    .c-pos { color: #38bdf8; } .c-neg { color: #f87171; }
-    .c-on { color: #4ade80; } .c-off { color: #e879c9; } .c-sel { color: #facc15; }
+    #btnHelp:hover { background: #475569; }
     /* Adaptación a pantallas pequeñas. */
     @media (max-width: 820px) {
       .vis-grid { grid-template-columns: 1fr; }
@@ -148,15 +122,14 @@
     @media (max-width: 380px) {
       .train-digits { grid-template-columns: repeat(2, 1fr); }
     }
-    /* El contenido recibe el foco para poder desplazarlo con el teclado. */
-    .help-body:focus { outline: none; }
   </style>
 </head>
 <body>
 
   <div class="title-row">
     <h1>Red Neuronal en JavaScript</h1>
-    <button id="btnHelp">Ayuda</button>
+    <!-- Se abre en otra pestaña para no perder el dibujo ni lo aprendido. -->
+    <a id="btnHelp" href="ayuda.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
   </div>
   <p class="sub">
     Dibuja un número del 0 al 9. Se recorta, centra y reduce a <strong>16×16</strong> (256 entradas)
@@ -243,88 +216,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Ventana de ayuda: permanece oculta hasta pulsar "Ayuda" -->
-  <dialog id="helpDialog" aria-labelledby="helpTitle">
-    <div class="help-head">
-      <h2 id="helpTitle">Cómo funciona y cómo se interpreta</h2>
-      <button id="btnHelpClose">Cerrar</button>
-    </div>
-    <div class="help-body" tabindex="0" autofocus>
-      <!-- Se abre en otra pestaña para no perder el dibujo ni lo aprendido. -->
-      <a class="help-link" href="ayuda.html" target="_blank">Tutorial: cómo funciona la red y su código, paso a paso</a>
-
-      <h3>Primeros pasos</h3>
-      <ol>
-        <li>Pulsa <strong>Cargar ejemplos base y entrenar</strong>. Hasta entonces la red no sabe nada y responde al azar.</li>
-        <li>Dibuja un número en la pizarra: la predicción cambia mientras dibujas.</li>
-        <li>Si se equivoca, pulsa el botón del dígito correcto (0–9). Guarda tu dibujo como ejemplo y vuelve a entrenar.</li>
-      </ol>
-      <p><strong>Borrar</strong> limpia el dibujo, pero conserva lo aprendido. <strong>Reiniciar red</strong> lo olvida todo, igual que recargar la página.</p>
-      <figure>
-        <img src="capturas/panoramica.webp" width="1060" height="1352" loading="lazy" alt="La aplicación completa con un 3 dibujado y ocho zonas numeradas" />
-        <figcaption>1: pizarra. 2: lo que recibe la red. 3: predicción. 4: entrenar. 5: corregirla. 6: esquema. 7: neuronas que más influyen. 8: mapas de una neurona.</figcaption>
-      </figure>
-
-      <h3>La predicción y las barras</h3>
-      <p>Cada barra es la probabilidad que la red da a un dígito; entre las diez suman 100 %. La mayor, en verde, es la respuesta.</p>
-      <p>Un porcentaje alto no garantiza que acierte: la red solo compara los diez dígitos entre sí. Si dibujas una estrella, también elegirá un número.</p>
-
-      <h3>El esquema de la red</h3>
-      <figure>
-        <img src="capturas/red-ganador.webp" width="770" height="598" loading="lazy" alt="Esquema de la red con las conexiones hacia el dígito 3 destacadas" />
-        <figcaption>Las líneas destacadas llegan al 3, el dígito ganador.</figcaption>
-      </figure>
-      <p>Se lee de izquierda a derecha:</p>
-      <ul>
-        <li><strong>Entrada 16×16:</strong> tu dibujo tal como lo recibe la red, ya recortado, centrado y reducido.</li>
-        <li><strong>Capa oculta:</strong> 32 neuronas que miran todos los píxeles a la vez. Cuanto más claro es el punto, más activada está la neurona.</li>
-        <li><strong>Salida:</strong> una neurona por dígito, con su probabilidad. La ganadora sale en verde.</li>
-      </ul>
-      <p>Cada línea muestra los puntos que una neurona oculta da a un dígito <strong>con tu dibujo actual</strong> (su activación por el peso de la conexión):</p>
-      <ul>
-        <li><strong class="c-pos">Azul:</strong> le suma puntos.</li>
-        <li><strong class="c-neg">Roja:</strong> le resta puntos.</li>
-        <li><strong>Grosor:</strong> cuanto más gruesa, más influye.</li>
-        <li><strong class="c-sel">Borde amarillo:</strong> neurona cuyos mapas ves a la derecha.</li>
-      </ul>
-      <p>Al principio se destacan las líneas del dígito ganador: son el porqué de la respuesta. Toca <strong>otro dígito</strong> para ver por qué no ganó, o una <strong>neurona oculta</strong> para ver a qué dígitos apoya. Tócalo otra vez para volver al ganador.</p>
-      <p>Ninguna neurona decide sola: gana el dígito que más puntos reúne entre las 32.</p>
-
-      <h3>Los mapas de una neurona</h3>
-      <figure>
-        <img src="capturas/mapas.webp" width="216" height="432" loading="lazy" alt="Filtro de una neurona oculta y efecto del dibujo sobre ella" />
-      </figure>
-      <p>Toca una neurona oculta, o elígela en la lista, para ver sus dos mapas. <strong>Su filtro</strong> indica qué píxeles le importan, dibujes lo que dibujes. <strong>Efecto de tu dibujo</strong> enseña solo los píxeles que has pintado, según la activen o la frenen.</p>
-      <ul>
-        <li><strong class="c-on">Verde:</strong> un trazo ahí la activa.</li>
-        <li><strong class="c-off">Magenta:</strong> un trazo ahí la frena.</li>
-        <li><strong>Negro:</strong> ese píxel casi no influye.</li>
-      </ul>
-      <p>El filtro suele parecer ruido, y es normal: los pesos empiezan siendo aleatorios y el entrenamiento solo los retoca. La <strong>activación</strong> indica cuánto responde a tu dibujo, y el <strong>sesgo</strong> es una cantidad fija que siempre se suma.</p>
-
-      <h3>Qué ocurre por dentro al predecir</h3>
-      <ol>
-        <li>Se recorta el dibujo, se centra y se reduce a 16×16: 256 números entre 0 (negro) y 1 (blanco).</li>
-        <li>Cada neurona oculta multiplica esos 256 números por sus <strong>pesos</strong>, los suma y añade su sesgo. La función <em>sigmoide</em> convierte el total en una activación entre 0 y 1.</li>
-        <li>Cada salida hace lo mismo con las 32 activaciones y obtiene una puntuación.</li>
-        <li>La función <em>softmax</em> convierte las diez puntuaciones en probabilidades.</li>
-      </ol>
-
-      <h3>Qué ocurre por dentro al entrenar</h3>
-      <ol>
-        <li>Se crean 300 ejemplos escribiendo los dígitos con varias tipografías, giros, inclinaciones y grosores.</li>
-        <li>Para cada ejemplo, la red predice y compara su respuesta con la correcta.</li>
-        <li>El error se reparte hacia atrás, de la salida a la capa oculta (<em>backpropagation</em>), para saber cuánto contribuyó cada peso.</li>
-        <li>Cada peso se corrige un poco. La <strong>tasa de aprendizaje</strong> (0,12) regula el tamaño de esa corrección.</li>
-        <li>Se repasan todos los ejemplos 90 veces, o 35 cuando enseñas un dibujo tuyo.</li>
-      </ol>
-      <p>Todo lo que la red sabe son 8.554 números: sus pesos y sesgos. No guarda reglas del tipo «el 8 tiene dos círculos».</p>
-
-      <h3>Privacidad</h3>
-      <p>Todo ocurre en tu navegador: los dibujos no se envían a ningún sitio y se pierden al cerrar o recargar la página.</p>
-    </div>
-  </dialog>
 
 <script>
 /* ============================================================================
@@ -1347,16 +1238,6 @@ document.getElementById("btnReset").onclick = () => {
   clearResults();
   statusDiv.textContent = "Red reiniciada desde cero.";
 };
-
-// helpDialog: ventana de ayuda. Al ser un <dialog>, el navegador ya se encarga
-// de cerrarla con Escape y de bloquear el resto de la página.
-const helpDialog = document.getElementById("helpDialog");
-document.getElementById("btnHelp").onclick = () => helpDialog.showModal();
-document.getElementById("btnHelpClose").onclick = () => helpDialog.close();
-// Un clic en el fondo oscuro llega al propio <dialog>, no a su contenido.
-helpDialog.addEventListener("click", (e) => {
-  if (e.target === helpDialog) helpDialog.close();
-});
 
 // Estado inicial al abrir la página.
 clearBoard();
