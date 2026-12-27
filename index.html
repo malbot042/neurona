@@ -83,7 +83,16 @@
     .maps { display: flex; flex-direction: column; gap: 10px; }
     .maps figure { margin: 0; }
     .maps figcaption { font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
-    #netExplain { font-size: 0.88rem; line-height: 1.45; margin: 10px 0 0; min-height: 2.9em; }
+    /* Resumen bajo el esquema: título y dos columnas (lo que suma y lo que resta). */
+    #netExplain { font-size: 0.88rem; margin-top: 12px; min-height: 126px; }
+    .ex-title { font-weight: 600; margin-bottom: 8px; }
+    .ex-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .ex-head { font-weight: 600; margin-bottom: 4px; }
+    /* Cada fila: nombre | barra | puntos. */
+    .ex-row { display: grid; grid-template-columns: 76px 1fr 36px; align-items: center; gap: 8px; line-height: 1.7; }
+    .ex-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .ex-bar { height: 6px; border-radius: 3px; background: currentColor; }
+    .ex-none { color: #94a3b8; }
     .legend { font-size: 0.8rem; color: #94a3b8; margin-top: 8px; line-height: 1.35; }
     select {
       background: #0f172a; color: #f8fafc; border: 1px solid #475569;
@@ -199,7 +208,7 @@
     <div class="vis-grid">
       <div>
         <canvas id="netVis"></canvas>
-        <p id="netExplain"></p>
+        <div id="netExplain"></div>
       </div>
 
       <div class="filter-panel">
@@ -691,7 +700,7 @@ function updatePreview() {
 // netCanvas / netCtx: canvas del esquema de la red y su contexto.
 const netCanvas = document.getElementById("netVis");
 const netCtx = netCanvas.getContext("2d");
-// netExplain: frase bajo el esquema que resume lo que se está viendo.
+// netExplain: resumen bajo el esquema de lo que se está viendo.
 const netExplain = document.getElementById("netExplain");
 // filterCtx: mapa de pesos de una neurona. effectCtx: esos pesos × tu dibujo.
 const filterCtx = document.getElementById("filterCanvas").getContext("2d");
@@ -940,36 +949,63 @@ function drawNetwork(hidden, probs) {
     netCtx.fillText(`${Math.round(p * 100)}%`, w - 8, y + 1);
   });
 
-  netExplain.textContent = explainNetwork(hidden, active);
+  drawExplanation(hidden, probs, active);
 }
 
 /**
- * Redacta en una frase lo que destaca el esquema.
+ * Escribe bajo el esquema el resumen de lo destacado, en dos columnas: las 3
+ * aportaciones que más suman y las 3 que más restan, con una barra cada una.
  *
  * @param {number[]|null} hidden Activación de las ocultas; null si no hay predicción.
+ * @param {number[]|null} probs  Probabilidad de cada dígito; null si no hay predicción.
  * @param {{type: string, index: number}|null} active Elemento destacado.
- * @returns {string}
  */
-function explainNetwork(hidden, active) {
-  if (!hidden || !active) return "Dibuja un número para ver qué neuronas deciden el resultado.";
+function drawExplanation(hidden, probs, active) {
+  if (!hidden || !active) {
+    netExplain.innerHTML = `<div class="ex-none">Dibuja un número para ver qué neuronas deciden el resultado.</div>`;
+    return;
+  }
 
-  // items: aportaciones que se comentan, con el nombre (name) de cada una.
+  // toDigit: true si se destaca un dígito; false si es una neurona oculta.
   const toDigit = active.type === "output";
-  const items = toDigit
-    ? hidden.map((act, h) => ({ name: `#${h}`, value: act * nn.wHO[active.index][h] }))
-    : nn.wHO.map((weights, o) => ({ name: `${o}`, value: hidden[active.index] * weights[active.index] }));
+  const n = active.index;
+  // items: aportaciones que se comparan. Se descartan las menores de 0.05, que
+  // redondeadas serían 0.0 y no aportan nada.
+  const items = (toDigit
+    ? hidden.map((act, h) => ({ name: `Oculta #${h}`, value: act * nn.wHO[n][h] }))
+    : nn.wHO.map((weights, o) => ({ name: `Dígito ${o}`, value: hidden[n] * weights[n] }))
+  ).filter(item => Math.abs(item.value) >= 0.05);
+  // maxAbs: mayor aportación; su barra ocupa todo el ancho.
+  const maxAbs = Math.max(0.05, ...items.map(item => Math.abs(item.value)));
 
-  // list: las 3 aportaciones mayores de un signo (1 = a favor, -1 = en contra).
-  const list = sign => items
-    .filter(item => item.value * sign > 0)
-    .sort((a, b) => (b.value - a.value) * sign)
-    .slice(0, 3)
-    .map(({ name, value }) => `${name} (${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)})`)
-    .join(", ") || "ninguna";
+  // column: HTML de una columna. sign: 1 = lo que suma, -1 = lo que resta.
+  const column = (title, color, sign) => {
+    const rows = items
+      .filter(item => item.value * sign > 0)
+      .sort((a, b) => (b.value - a.value) * sign)
+      .slice(0, 3)
+      .map(({ name, value }) => `
+        <div class="ex-row">
+          <span>${name}</span>
+          <div style="color:rgb(${color})"><div class="ex-bar" style="width:${Math.abs(value) / maxAbs * 100}%"></div></div>
+          <span>${sign > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}</span>
+        </div>`)
+      .join("");
+    return `<div>
+      <div class="ex-head" style="color:rgb(${color})">${title}</div>
+      ${rows || `<div class="ex-none">Nada apreciable</div>`}
+    </div>`;
+  };
 
-  return toDigit
-    ? `Dígito ${active.index}. Neuronas que más suman: ${list(1)}. Las que más restan: ${list(-1)}.`
-    : `Oculta #${active.index}. Dígitos a los que más suma: ${list(1)}. A los que más resta: ${list(-1)}.`;
+  const title = toDigit
+    ? `Dígito ${n} · probabilidad: ${Math.round(probs[n] * 100)}%`
+    : `Oculta #${n} · activación: ${Math.round(hidden[n] * 100)}%`;
+  netExplain.innerHTML = `
+    <div class="ex-title">${title}</div>
+    <div class="ex-cols">
+      ${column(toDigit ? "Más suman" : "Suma más a", COLOR_POS, 1)}
+      ${column(toDigit ? "Más restan" : "Resta más a", COLOR_NEG, -1)}
+    </div>`;
 }
 
 // Clic en el esquema: destaca una neurona oculta o un dígito. Un segundo clic

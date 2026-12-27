@@ -6,8 +6,10 @@ comentado paso a paso. Es un proyecto de pruebas, pensado para aprender.
 
 ## Cómo usarla
 
-No hay que instalar nada. Descarga el repositorio y abre `numeros.html` en el
-navegador:
+Ábrela en **https://malbot042.github.io/neurona/**, sin instalar nada.
+
+También funciona sin conexión: descarga el repositorio y abre `index.html` en el
+navegador.
 
 ```bash
 git clone https://github.com/malbot042/neurona.git
@@ -44,7 +46,7 @@ dibujo → recorte y centrado → 16×16 píxeles → 32 neuronas ocultas → 10
 Los ejemplos base se generan en el momento: son dígitos escritos con varias
 tipografías y deformados al azar (giro, inclinación, anchura y grosor).
 
-Para experimentar, cambia en `numeros.html` las constantes `HIDDEN_SIZE`
+Para experimentar, cambia en `index.html` las constantes `HIDDEN_SIZE`
 (neuronas ocultas) o `VARIANTS` (cantidad de ejemplos base).
 
 ## Limitaciones
