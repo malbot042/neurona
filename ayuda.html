@@ -748,6 +748,25 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <tr><td><code>VARIANTS</code> (3)</td><td>1 y 10</td><td>Más variedad de ejemplos suele ayudar con dibujos raros, a cambio de más tiempo.</td></tr>
     <tr><td><code>trainEpochs(90)</code></td><td>1 y 5</td><td>Compara la seguridad de las respuestas con la tabla del apartado 6.</td></tr>
   </table></div>
+  <h3>¿Puede haber más de una capa oculta?</h3>
+  <p>Sí, tantas como se quiera. De ahí viene el nombre <strong>aprendizaje profundo</strong> (<em>deep learning</em>): «profundo» significa que hay muchas capas. Esta red tiene una; con dos podría ser así:</p>
+  <div class="formula">256 píxeles → 32 ocultas → 10 salidas<br>256 píxeles → 32 ocultas → 16 ocultas → 10 salidas</div>
+  <p>La segunda capa no miraría los píxeles, sino <strong>las respuestas de la primera</strong>. Así se construyen ideas por pasos. En una red que reconoce caras, simplificando mucho, la primera capa detecta bordes, la segunda los combina en ojos o narices y la siguiente los une en una cara. Nadie programa ese reparto: aparece con el entrenamiento, y no siempre es tan ordenado.</p>
+  <p>Entonces, ¿por qué no poner siempre muchas?</p>
+  <ul>
+    <li>Hay que hacer más cuentas y, por lo general, ajustar más pesos.</li>
+    <li>Suelen necesitar muchos más ejemplos. Con pocos, es fácil que los memoricen en vez de generalizar.</li>
+    <li>La corrección se debilita al ir hacia atrás. Con la sigmoide, a las primeras capas les llega muy poca. Por eso las redes profundas suelen usar otras funciones de activación, como <strong>ReLU</strong>.</li>
+  </ul>
+  <div class="scroll"><table>
+    <tr><th>Red</th><th>Capas ocultas (orientativo)</th></tr>
+    <tr><td>Esta</td><td>1</td></tr>
+    <tr><td>Dígitos, con algo más de precisión</td><td>2 o 3</td></tr>
+    <tr><td>Reconocer objetos en fotos</td><td>De decenas a más de cien</td></tr>
+    <tr><td>Modelos de lenguaje</td><td>Normalmente, decenas de bloques con varias capas cada uno</td></tr>
+  </table></div>
+  <p>Para leer cifras sueltas basta con una. Aquí suele ayudar más enseñarle dibujos variados que añadir capas. Además, la aplicación no permite cambiar su número: habría que reescribir <code>forward</code>, <code>train</code> y el esquema.</p>
+
   <h3>Lo que esta red no puede hacer</h3>
   <ul>
     <li>Decir «no lo sé»: siempre elige un dígito.</li>
@@ -803,6 +822,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
   <div class="scroll"><table>
     <tr><td><strong>Activación</strong></td><td>Respuesta de una neurona, aquí de 0 a 1.</td></tr>
     <tr><td><strong>Aportación</strong></td><td>Activación × peso: los puntos que una neurona da o quita a un dígito.</td></tr>
+    <tr><td><strong>Aprendizaje profundo</strong></td><td>El que usa redes con muchas capas ocultas.</td></tr>
     <tr><td><strong>Backpropagation</strong></td><td>Reparto del error desde la salida hacia atrás, para saber cuánto corregir cada peso.</td></tr>
     <tr><td><strong>Capa oculta</strong></td><td>Neuronas situadas entre la entrada y la salida.</td></tr>
     <tr><td><strong>Dataset</strong></td><td>Conjunto de ejemplos con su respuesta correcta.</td></tr>
