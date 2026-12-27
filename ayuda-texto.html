@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo predice una red la siguiente palabra</title>
+  <link rel="stylesheet" href="ayuda.css" />
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="texto.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
+    <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
+      <li><a href="#idea">1. La misma red, con otra pregunta</a></li>
+      <li><a href="#numeros">2. De las palabras a los números</a></li>
+      <li><a href="#ejemplos">3. De frases a ejemplos</a></li>
+      <li><a href="#generalizar">4. Por qué dice «agua»</a></li>
+      <li><a href="#escribir">5. Escribir una frase entera</a></li>
+      <li><a href="#ensenar">6. Enseñarle palabras nuevas</a></li>
+      <li><a href="#ver">7. Ver la red por dentro</a></li>
+      <li><a href="#limites">8. Límites y experimentos</a></li>
+      <li><a href="#funciones">Todas las funciones</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo predice una red la siguiente palabra</h1>
+  <p class="lead">Escribes «el conejo bebe» y la red propone «agua», aunque nunca ha leído esa frase. Este tutorial explica cómo convierte las palabras en números y cómo aprende a continuarlas.</p>
+  <p>Si es tu primera red neuronal, empieza por <a href="ayuda.html">el tutorial de los números</a>: allí se explican con calma los pesos, el sesgo, la sigmoide y el aprendizaje. Aquí se cuenta lo que cambia.</p>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Pulsa <strong>Cargar frases base y entrenar</strong>. Tarda unos segundos. Antes de eso, la red responde al azar.</li>
+    <li>Escribe el principio de una frase, como «el gato». Las barras muestran las palabras más probables.</li>
+    <li>Pulsa una barra para añadir esa palabra, o <strong>Completar la frase</strong> para que siga ella sola.</li>
+    <li>Escribe una frase tuya en <strong>Enseñar</strong>. Puede tener palabras que la red no conozca.</li>
+  </ol>
+  <figure><img src="capturas/texto-app.webp" width="1060" height="1363" alt="La aplicación con el texto «el conejo bebe» y la predicción «agua» con un 70 %" loading="lazy" /></figure>
+  <p>Todo ocurre en tu navegador: lo que escribes no se envía a ningún sitio.</p>
+</section>
+
+<section id="idea">
+  <h2>1. La misma red, con otra pregunta</h2>
+  <p>Por dentro es casi igual que la que reconoce números. Cambian los extremos:</p>
+  <div class="scroll"><table>
+    <tr><th></th><th>Números</th><th>Texto</th></tr>
+    <tr><td>Entrada</td><td>256 píxeles</td><td>Las 3 últimas palabras</td></tr>
+    <tr><td>Capa oculta</td><td>32 neuronas</td><td>32 neuronas</td></tr>
+    <tr><td>Salida</td><td>10 dígitos</td><td>134 palabras posibles</td></tr>
+    <tr><td>Pesos y sesgos</td><td>8.554</td><td>17.318</td></tr>
+  </table></div>
+  <p>En lugar de preguntar «¿qué dígito es?», se pregunta «¿qué palabra viene ahora?». Elegir entre 134 palabras es el mismo problema que elegir entre 10 cifras, solo que con más opciones.</p>
+  <p>Así funcionan también los modelos de lenguaje con los que se conversa: predicen lo que viene después, lo añaden y vuelven a predecir. Las diferencias son enormes, y se cuentan <a href="#limites">al final</a>.</p>
+</section>
+
+<section id="numeros">
+  <h2>2. De las palabras a los números</h2>
+  <p>Una red solo entiende números. Primero, <code>separar</code> parte el texto en palabras y <code>apuntarPalabra</code> da un número a cada palabra nueva. La lista completa es el <strong>vocabulario</strong>, que prepara <code>crearVocabulario</code>. La función <code>clave</code> ignora mayúsculas y tildes, para que «raton» y «ratón» sean la misma.</p>
+  <h3>Un interruptor por palabra y sitio</h3>
+  <p>No se puede entrar el número tal cual: que «gato» sea la 3 y «sofá» la 6 no significa que un sofá valga el doble. En su lugar hay un interruptor por cada palabra y por cada uno de los 3 sitios que puede ocupar: 134 × 3 = 402 entradas. Todas valen 0 salvo las tres que corresponden a tu texto. De colocarlas se encargan <code>entradaDe</code> y <code>codificar</code>:</p>
+  <pre tabindex="0"><code class="language-javascript">function codificar(contexto) {
+  const entradas = new Array(vocabulario.length * CONTEXTO).fill(0);
+  contexto.forEach((palabra, sitio) =&gt; {
+    if (palabra !== null) entradas[entradaDe(palabra, sitio)] = 1;
+  });
+  return entradas;
+}</code></pre>
+  <h3>Solo tres palabras de memoria</h3>
+  <p><code>contextoDe</code> se queda con las 3 últimas. Al empezar una frase, los huecos se rellenan con una marca de inicio, y un punto borra lo anterior:</p>
+  <pre tabindex="0"><code class="language-javascript">function contextoDe(palabras) {
+  let contexto = new Array(CONTEXTO).fill(INICIO);
+  for (const palabra of palabras) {
+    // Un punto termina la frase: lo anterior se olvida.
+    if (/[.!?]/.test(palabra)) contexto = new Array(CONTEXTO).fill(INICIO);
+    else contexto = [...contexto.slice(1), numeroDe.get(clave(palabra)) ?? null];
+  }
+  return contexto;
+}</code></pre>
+  <div class="ui"><p><strong>En la pantalla.</strong> Las fichas de «Entrada real» son exactamente lo que ve la red. Si una sale en rojo, no conoce esa palabra y la ignora.</p></div>
+</section>
+
+<section id="ejemplos">
+  <h2>3. De frases a ejemplos</h2>
+  <p>Nadie escribe las respuestas a mano: están en las propias frases. <code>crearEjemplos</code> convierte cada una en varias preguntas:</p>
+  <div class="scroll"><table>
+    <tr><th>La red ve</th><th>Debe responder</th></tr>
+    <tr><td>(inicio) (inicio) (inicio)</td><td>el</td></tr>
+    <tr><td>(inicio) (inicio) el</td><td>gato</td></tr>
+    <tr><td>(inicio) el gato</td><td>bebe</td></tr>
+    <tr><td>el gato bebe</td><td>leche</td></tr>
+    <tr><td>gato bebe leche</td><td>(fin)</td></tr>
+  </table></div>
+  <pre tabindex="0"><code class="language-javascript">function crearEjemplos() {
+  const ejemplos = [];
+  for (const frase of frases) {
+    const palabras = separar(frase).filter(p =&gt; !/[.!?]/.test(p));
+    for (let n = 0; n &lt;= palabras.length; n++) {
+      const siguiente = n &lt; palabras.length ? numeroDe.get(clave(palabras[n])) : FIN;
+      ejemplos.push({
+        entradas: codificar(contextoDe(palabras.slice(0, n))),
+        objetivo: unoEn(siguiente, vocabulario.length)
+      });
+    }
+  }
+  return ejemplos;
+}</code></pre>
+  <p>De 104 frases salen 548 ejemplos. <code>estudiar</code> los repasa 60 veces con la función compartida <code>entrenar</code>, que hace pausas para no bloquear la página.</p>
+  <h3>No hay una sola respuesta buena</h3>
+  <p>Tras «el gato», las frases dicen «duerme», «come», «bebe», «persigue» y «negro». La red no puede acertar siempre, así que aprende a <strong>repartir la probabilidad</strong>. Por eso su primera opción coincide con la frase original solo en 342 de los 548 ejemplos, y es lo correcto: responder siempre «duerme» sería aprender mal.</p>
+</section>
+
+<section id="generalizar">
+  <h2>4. Por qué dice «agua»</h2>
+  <p>«El conejo bebe» no está en ninguna frase. Esto es lo que la red sí ha leído sobre beber:</p>
+  <div class="scroll"><table>
+    <tr><th>Bebe agua</th><th>Bebe leche</th><th>Bebe café</th></tr>
+    <tr><td>el perro, el caballo, la vaca, el niño</td><td>el gato, la niña</td><td>la madre, el padre</td></tr>
+  </table></div>
+  <p>Y del conejo solo sabe que come zanahoria y corre por el campo. Aun así responde:</p>
+  <div class="scroll"><table>
+    <tr><th>Palabra</th><th class=n>Probabilidad</th></tr>
+    <tr><td>agua</td><td class=n>70 %</td></tr>
+    <tr><td>leche</td><td class=n>12 %</td></tr>
+    <tr><td>café</td><td class=n>7 %</td></tr>
+  </table></div>
+  <p>Lo que ha aprendido de «bebe» con otros sujetos le sirve para uno nuevo. Eso es <strong>generalizar</strong>. No sabe qué es un conejo ni qué es la sed: solo ha visto qué palabras suelen ir juntas.</p>
+</section>
+
+<section id="escribir">
+  <h2>5. Escribir una frase entera</h2>
+  <p>Para seguir escribiendo basta con repetir: <code>predecir</code> calcula las probabilidades, <code>escribir</code> añade una palabra y vuelta a empezar. La lista ordenada la da <code>masProbables</code>.</p>
+  <p>¿Qué palabra se elige? Hay dos maneras, una en cada botón:</p>
+  <ul>
+    <li><strong>Escribir la más probable</strong>: siempre la primera. Siempre sale lo mismo.</li>
+    <li><strong>Completar la frase</strong>: un sorteo en el que cada palabra tiene tantas papeletas como probabilidad. Sale algo distinto cada vez, y a veces un disparate.</li>
+  </ul>
+  <pre tabindex="0"><code class="language-javascript">function sortear() {
+  // bola: punto al azar entre 0 y 1; se va restando cada probabilidad.
+  let bola = Math.random();
+  for (let i = 0; i &lt; probs.length; i++) {
+    bola -= probs[i];
+    if (bola &lt; 0) return i;
+  }
+  return FIN;
+}</code></pre>
+  <p>Estas frases las escribió la red en una prueba, seguidas: «La vaca juega en el parque», «el perro persigue al gato», «muchas quiero ir a casa». Las dos primeras tienen sentido; la primera no se la había enseñado nadie. La tercera muestra sus límites.</p>
+</section>
+
+<section id="ensenar">
+  <h2>6. Enseñarle palabras nuevas</h2>
+  <p>Si escribes «mi tortuga come lechuga», hay dos palabras que no existen para la red. No hace falta empezar de cero: <code>ampliarRed</code> le hace sitio.</p>
+  <pre tabindex="0"><code class="language-javascript">function ampliarRed() {
+  red.pesos[0] = red.pesos[0].map(pesos =&gt; Float32Array.from([...pesos, ...RedCapas.pesosAlAzar(CONTEXTO)]));
+  red.pesos[1].push(RedCapas.pesosAlAzar(OCULTAS));
+  red.sesgos[1].push(0);
+  red.tamanos[0] += CONTEXTO;
+  red.tamanos[2] += 1;
+}</code></pre>
+  <p>Cada palabra nueva añade 3 pesos a cada neurona oculta y una neurona de salida completa. Empiezan al azar y se ajustan repasando todas las frases 25 veces. En nuestra prueba, «mi tortuga» pasó de sugerir «se» (36 %) a sugerir «come» (72 %) con una sola frase.</p>
+  <div class="ui"><p><strong>En la pantalla.</strong> Carga antes las frases base. Si no, tu frase será lo único que sabrá.</p></div>
+</section>
+
+<section id="ver">
+  <h2>7. Ver la red por dentro</h2>
+  <p>El esquema se lee como el de los números: azul suma, rojo resta y el grosor es la aportación. A la izquierda están tus palabras y a la derecha, las 10 más probables.</p>
+  <figure><img src="capturas/texto-neurona.webp" width="982" height="594" alt="La neurona oculta 11, con las palabras que la activan y la frenan" loading="lazy" />
+    <figcaption>La neurona #11, la que más apoya «agua» en este ejemplo: la encienden «el» al principio y «bebe» al final.</figcaption></figure>
+  <p>Aquí el filtro no es una imagen, sino una lista. <code>mostrarNeurona</code> ordena sus pesos y <code>listaDePesos</code> los dibuja: arriba, las palabras que más la activan cuando son la última escrita; después, las que más la frenan; y al final, el efecto de tu texto.</p>
+  <p>Fíjate en que «el» la <em>activa</em> en el primer sitio y la <em>frena</em> en el último. Por eso cada palabra tiene un peso distinto en cada sitio: el orden importa.</p>
+  <p>No esperes un significado claro en cada neurona. Esta también apoya «muy» en otros contextos: el sentido está en la combinación de las 32.</p>
+</section>
+
+<section id="limites">
+  <h2>8. Límites y experimentos</h2>
+  <ul>
+    <li><strong>Olvida pronto.</strong> Solo ve 3 palabras. En «la niña que vive en el campo bebe...» ya no sabe quién bebe.</li>
+    <li><strong>Sabe muy poco.</strong> 134 palabras y 104 frases. No conoce el mundo, solo qué palabras van juntas.</li>
+    <li><strong>Puede escribir algo falso con toda naturalidad.</strong> Elige lo probable, no lo verdadero.</li>
+  </ul>
+  <p>Los modelos de lenguaje actuales parten de la misma idea, pero miran miles de palabras a la vez, tienen miles de millones de pesos y han leído una parte enorme de lo publicado en internet. Además usan un mecanismo llamado <strong>atención</strong> para decidir en qué palabras anteriores fijarse.</p>
+  <h3>Para probar</h3>
+  <ul>
+    <li>Compara «el pato bebe» con «la madre bebe».</li>
+    <li>Enséñale tus expresiones de los mensajes: «llego tarde lo siento».</li>
+    <li>Cambia <code>CONTEXTO</code> a 1 en <code>texto.html</code>: verá solo la última palabra y perderá el hilo antes.</li>
+  </ul>
+</section>
+
+<section id="funciones">
+  <h2>Todas las funciones</h2>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><td><code>clave</code></td><td>Quita mayúsculas y tildes</td><td>Entiende «raton»</td></tr>
+    <tr><td><code>separar</code></td><td>Parte el texto en palabras</td><td>Fichas</td></tr>
+    <tr><td><code>apuntarPalabra</code></td><td>Da número a una palabra</td><td>Vocabulario</td></tr>
+    <tr><td><code>crearVocabulario</code></td><td>Empieza la lista de palabras</td><td>Al reiniciar</td></tr>
+    <tr><td><code>contextoDe</code></td><td>Toma las 3 últimas palabras</td><td>Fichas</td></tr>
+    <tr><td><code>entradaDe</code>, <code>codificar</code></td><td>Convierten palabras en entradas</td><td>No se ve</td></tr>
+    <tr><td><code>crearRed</code></td><td>Crea una red sin entrenar</td><td>Reiniciar red</td></tr>
+    <tr><td><code>ampliarRed</code></td><td>Hace sitio a una palabra nueva</td><td>Enseñar</td></tr>
+    <tr><td><code>crearEjemplos</code></td><td>Convierte frases en preguntas</td><td>Al entrenar</td></tr>
+    <tr><td><code>estudiar</code></td><td>Entrena y muestra el avance</td><td>Mensaje de estado</td></tr>
+    <tr><td><code>predecir</code></td><td>Predice y actualiza la página</td><td>Toda la página</td></tr>
+    <tr><td><code>masProbables</code></td><td>Ordena las palabras</td><td>Barras y esquema</td></tr>
+    <tr><td><code>escribir</code></td><td>Añade una palabra al texto</td><td>Barras y botones</td></tr>
+    <tr><td><code>sortear</code></td><td>Elige palabra según su probabilidad</td><td>Completar la frase</td></tr>
+    <tr><td><code>listaDePesos</code>, <code>mostrarNeurona</code></td><td>Muestran el filtro de una neurona</td><td>Panel derecho</td></tr>
+  </table></div>
+  <p>La red (<code>RedCapas</code>), el entrenamiento y el esquema están en <code>comun.js</code>, y se explican en <a href="ayuda-dibujos.html#capas">la ayuda de los dibujos</a>.</p>
+</section>
+
+</main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
+</body>
+</html>

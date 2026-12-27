@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Red Neuronal en JS — Reconocer dígitos (0–9)</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>Red Neuronal en JavaScript</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <!-- Se abre en otra pestaña para no perder el dibujo ni lo aprendido. -->
+      <a id="btnHelp" href="ayuda.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Dibuja un número del 0 al 9. Se recorta, centra y reduce a <strong>16×16</strong> (256 entradas)
+    para entrar a una red <strong>256 → 32 → 10</strong> con <em>backpropagation</em> sin librerías.
+  </p>
+
+  <div class="grid">
+    <!-- Panel izquierdo: Pizarra -->
+    <div class="card">
+      <canvas id="board" width="264" height="264"></canvas>
+
+      <div class="row stretch">
+        <button class="primary" id="btnPredict">Predecir</button>
+        <button class="danger" id="btnClear">Borrar</button>
+      </div>
+
+      <div class="preview-wrap">
+        <canvas id="preview" width="16" height="16" title="Entrada 16x16 centrada"></canvas>
+        <span style="font-size:0.8rem; color:#94a3b8;">
+          Entrada real centrada<br/>(16×16 = 256 valores)
+        </span>
+      </div>
+    </div>
+
+    <!-- Panel derecho: Predicción y Entrenamiento -->
+    <div class="card">
+      <div>Predicción:</div>
+      <div class="pred-big" id="prediction">—</div>
+
+      <div id="bars"></div>
+
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+
+      <div style="font-size:0.9rem; margin-bottom:6px;">
+        <strong>1. Entrenamiento rápido:</strong> carga ejemplos base (0–9) centrados.
+      </div>
+      <div class="row stretch" style="margin-top:6px;">
+        <button class="primary" id="btnBootstrap">Cargar ejemplos base y entrenar</button>
+        <button id="btnReset">Reiniciar red</button>
+      </div>
+
+      <div style="font-size:0.9rem; margin-top:14px;">
+        <strong>2. Enseñar tu propia letra:</strong> dibuja un número y pulsa qué dígito es.
+      </div>
+      <div class="train-digits" id="trainButtons"></div>
+
+      <div class="status" id="status">Red sin entrenar todavía.</div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de la red en tiempo real (32 ocultas → 10 salidas)</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona o un dígito
+      </span>
+    </div>
+
+    <div class="vis-grid">
+      <div>
+        <canvas id="netVis"></canvas>
+        <div id="netExplain"></div>
+      </div>
+
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neuronSelect" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neuronSelect"></select>
+        </div>
+        <div class="maps">
+          <figure>
+            <figcaption>Su filtro</figcaption>
+            <canvas id="filterCanvas" width="16" height="16"></canvas>
+          </figure>
+          <figure>
+            <figcaption>Efecto de tu dibujo</figcaption>
+            <canvas id="effectCanvas" width="16" height="16"></canvas>
+          </figure>
+        </div>
+        <div class="legend" id="neuronInfo">
+          Mapa de pesos 16×16 (verde = activa, magenta = inhibe).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+
+<script>
+/* ============================================================================
+ * 1. RED NEURONAL MULTICAPA (256 -> 32 -> 10)
+ * ============================================================================ */
+
+/**
+ * CÓMO FUNCIONA, EN RESUMEN
+ *
+ *   dibujo (264×264) -> recorte y centrado -> 16×16 = 256 números entre 0 y 1
+ *                    -> 32 neuronas ocultas -> 10 salidas (una por dígito)
+ *
+ * - Cada neurona suma sus entradas multiplicadas por unos "pesos", añade un
+ *   "sesgo" y transforma el resultado con una función de activación.
+ * - PREDECIR es recorrer la red de izquierda a derecha (método forward).
+ * - APRENDER es comparar la salida con la respuesta correcta y corregir un poco
+ *   cada peso, de derecha a izquierda (método train, "backpropagation").
+ *
+ * Convención de nombres en los bucles:
+ *   i = índice de entrada (píxel), h = neurona oculta, o = neurona de salida.
+ *   I, H y O en los nombres de pesos y sesgos son Input, Hidden y Output.
+ */
+
+// Lado de la imagen que recibe la red, en píxeles.
+const GRID = 16;
+// Número de entradas: un valor de brillo por píxel.
+const INPUT_SIZE = GRID * GRID; // 256
+// Número de neuronas ocultas. Más neuronas = más capacidad, pero más cálculo.
+const HIDDEN_SIZE = 32;
+// Número de salidas: una por cada dígito del 0 al 9.
+const OUTPUT_SIZE = 10;
+
+/**
+ * Función de activación sigmoide: comprime cualquier número al rango 0..1.
+ * Valores muy negativos dan casi 0, el 0 da 0.5 y los muy positivos casi 1.
+ *
+ * @param {number} x Suma ponderada que recibe la neurona.
+ * @returns {number} Activación de la neurona, entre 0 y 1.
+ */
+function sigmoid(x) {
+  return 1 / (1 + Math.exp(-x));
+}
+/**
+ * Derivada (pendiente) de la sigmoide. Indica cuánto cambia la activación de la
+ * neurona si cambia un poco su entrada; se usa para repartir la corrección.
+ *
+ * @param {number} y Valor que YA ha pasado por sigmoid() (no la suma original).
+ * @returns {number} Pendiente: máxima (0.25) en y = 0.5, casi 0 en los extremos.
+ */
+function dSigmoid(y) {
+  return y * (1 - y);
+}
+/**
+ * Convierte las puntuaciones de salida en probabilidades que suman 1.
+ *
+ * @param {number[]} logits Puntuaciones sin normalizar, una por dígito.
+ * @returns {number[]} Probabilidades, en el mismo orden.
+ */
+function softmax(logits) {
+  // max: puntuación más alta. Restarla no altera el resultado y evita que
+  // Math.exp desborde a Infinity con números grandes.
+  const max = Math.max(...logits);
+  // exps: exponencial de cada puntuación; todas positivas, y realza las mayores.
+  const exps = logits.map(v => Math.exp(v - max));
+  // sum: total por el que se divide para que las probabilidades sumen 1.
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(v => v / sum);
+}
+/**
+ * Genera un peso inicial aleatorio. Si todos los pesos empezaran iguales, todas
+ * las neuronas ocultas aprenderían lo mismo.
+ *
+ * @param {number} scale Valor máximo en positivo o en negativo.
+ * @returns {number} Número aleatorio entre -scale y +scale.
+ */
+function randWeight(scale = 0.35) {
+  return (Math.random() * 2 - 1) * scale;
+}
+
+/**
+ * Red neuronal con una sola capa oculta: entrada -> oculta -> salida.
+ */
+class NeuralNetwork {
+  /**
+   * Crea la red con pesos y sesgos aleatorios (todavía no sabe nada).
+   *
+   * @param {number} inputSize  Número de entradas (256).
+   * @param {number} hiddenSize Número de neuronas ocultas (32).
+   * @param {number} outputSize Número de salidas (10).
+   * @param {number} lr "Learning rate" o tasa de aprendizaje: tamaño de cada
+   *   corrección. Muy alta = aprendizaje inestable; muy baja = muy lento.
+   */
+  constructor(inputSize, hiddenSize, outputSize, lr = 0.12) {
+    this.inputSize = inputSize;
+    this.hiddenSize = hiddenSize;
+    this.outputSize = outputSize;
+    this.lr = lr;
+
+    // Pesos entrada -> oculta: wIH[h][i] conecta el píxel i con la oculta h (32×256).
+    this.wIH = Array.from({ length: hiddenSize }, () =>
+      Array.from({ length: inputSize }, () => randWeight(0.35))
+    );
+    // Sesgo de cada oculta: valor que se suma siempre, sea cual sea la entrada.
+    this.bH = Array.from({ length: hiddenSize }, () => randWeight(0.1));
+
+    // Pesos oculta -> salida: wHO[o][h] conecta la oculta h con la salida o (10×32).
+    this.wHO = Array.from({ length: outputSize }, () =>
+      Array.from({ length: hiddenSize }, () => randWeight(0.35))
+    );
+    // Sesgo de cada neurona de salida.
+    this.bO = Array.from({ length: outputSize }, () => randWeight(0.1));
+  }
+
+  /**
+   * Propagación hacia delante: calcula la predicción sin modificar la red.
+   *
+   * @param {number[]} inputs Los 256 píxeles, de 0 (negro) a 1 (blanco).
+   * @returns {{hidden: number[], probs: number[]}} hidden = activación de las 32
+   *   ocultas; probs = probabilidad de cada dígito.
+   */
+  forward(inputs) {
+    // Paso 1: activación (0..1) de cada neurona oculta.
+    const hidden = new Array(this.hiddenSize);
+    for (let h = 0; h < this.hiddenSize; h++) {
+      // sum: acumulador; empieza en el sesgo y suma cada píxel por su peso.
+      let sum = this.bH[h];
+      for (let i = 0; i < this.inputSize; i++) {
+        sum += inputs[i] * this.wIH[h][i];
+      }
+      hidden[h] = sigmoid(sum);
+    }
+
+    // Paso 2: puntuación de cada dígito, todavía sin convertir a probabilidad.
+    const logits = new Array(this.outputSize);
+    for (let o = 0; o < this.outputSize; o++) {
+      // sum: igual que antes, pero ahora las entradas son las neuronas ocultas.
+      let sum = this.bO[o];
+      for (let h = 0; h < this.hiddenSize; h++) {
+        sum += hidden[h] * this.wHO[o][h];
+      }
+      logits[o] = sum;
+    }
+
+    // Paso 3: probs son las puntuaciones convertidas en probabilidades.
+    const probs = softmax(logits);
+    return { hidden, probs };
+  }
+
+  /**
+   * Aprende de UN ejemplo: predice, mide el error y ajusta todos los pesos.
+   *
+   * @param {number[]} inputs  Los 256 píxeles del ejemplo.
+   * @param {number[]} targets Respuesta correcta en formato one-hot (ver makeOneHot).
+   */
+  train(inputs, targets) {
+    // Paso 1: ver qué opina la red ahora mismo.
+    const { hidden, probs } = this.forward(inputs);
+
+    // Paso 2: error de cada salida (deseado - obtenido). Positivo = debe subir;
+    // negativo = debe bajar. Es así de simple por combinar softmax con entropía cruzada.
+    const outDeltas = new Array(this.outputSize);
+    for (let o = 0; o < this.outputSize; o++) {
+      outDeltas[o] = targets[o] - probs[o];
+    }
+
+    // Paso 3: parte del error que corresponde a cada oculta, según el peso que la
+    // une a cada salida. Se calcula ANTES de modificar wHO, con los pesos originales.
+    const hiddenErrors = new Array(this.hiddenSize).fill(0);
+    for (let h = 0; h < this.hiddenSize; h++) {
+      for (let o = 0; o < this.outputSize; o++) {
+        hiddenErrors[h] += outDeltas[o] * this.wHO[o][h];
+      }
+    }
+
+    // Paso 4: corregir pesos y sesgos de la capa de salida.
+    // Corrección = tasa de aprendizaje × error × activación de origen.
+    for (let o = 0; o < this.outputSize; o++) {
+      for (let h = 0; h < this.hiddenSize; h++) {
+        this.wHO[o][h] += this.lr * outDeltas[o] * hidden[h];
+      }
+      this.bO[o] += this.lr * outDeltas[o];
+    }
+
+    // Paso 5: corregir pesos y sesgos de la capa oculta.
+    for (let h = 0; h < this.hiddenSize; h++) {
+      // hDelta: error de la neurona ajustado por la pendiente de su sigmoide.
+      const hDelta = hiddenErrors[h] * dSigmoid(hidden[h]);
+      for (let i = 0; i < this.inputSize; i++) {
+        // Un píxel negro (0) no modifica su peso: no ha influido en el resultado.
+        this.wIH[h][i] += this.lr * hDelta * inputs[i];
+      }
+      this.bH[h] += this.lr * hDelta;
+    }
+  }
+}
+
+/* ============================================================================
+ * 2. PIZARRA, RECORTE/CENTRADO Y CONVERSIÓN A 16x16
+ * ============================================================================ */
+
+// board: canvas grande donde dibuja el usuario.
+const board = document.getElementById("board");
+// ctx: contexto de dibujo de la pizarra. willReadFrequently optimiza la lectura
+// repetida de píxeles con getImageData.
+const ctx = board.getContext("2d", { willReadFrequently: true });
+// preview: canvas de 16×16 con la imagen exacta que recibe la red.
+const preview = document.getElementById("preview");
+// pCtx: contexto de dibujo de la miniatura.
+const pCtx = preview.getContext("2d", { willReadFrequently: true });
+
+// Pincel: trazo blanco, grueso (para que sobreviva al reducir a 16×16) y redondeado.
+ctx.lineWidth = 26;
+ctx.lineCap = "round";
+ctx.lineJoin = "round";
+ctx.strokeStyle = "#ffffff";
+
+// drawing: true mientras el botón del ratón o el dedo están pulsados.
+let drawing = false;
+
+/**
+ * Convierte la posición del ratón o del dedo en coordenadas del canvas.
+ *
+ * @param {MouseEvent|TouchEvent} e Evento de ratón o táctil.
+ * @returns {{x: number, y: number}} Posición en píxeles internos del canvas.
+ */
+function getPos(e) {
+  // rect: posición y tamaño de la pizarra tal como se ve en pantalla.
+  const rect = board.getBoundingClientRect();
+  // clientX / clientY: posición en la ventana; en táctil, la del primer dedo.
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  // scaleX / scaleY: corrigen la diferencia entre el tamaño en pantalla (CSS) y el
+  // tamaño interno del canvas (264×264).
+  const scaleX = board.width / rect.width;
+  const scaleY = board.height / rect.height;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY
+  };
+}
+
+/**
+ * Empieza un trazo nuevo en la posición pulsada. Pinta ya un punto redondo, para
+ * que un toque sin mover también deje marca.
+ * @param {MouseEvent|TouchEvent} e
+ */
+function startDraw(e) {
+  // Evita que el navegador haga scroll o seleccione texto mientras se dibuja.
+  if (e.cancelable) e.preventDefault();
+  drawing = true;
+  // p: punto donde empieza el trazo.
+  const p = getPos(e);
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.fill();
+  // Se abre un camino nuevo: moveDraw lo irá prolongando.
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  scheduleLivePrediction();
+}
+/**
+ * Prolonga el trazo hasta la posición actual y pide actualizar la predicción.
+ * @param {MouseEvent|TouchEvent} e
+ */
+function moveDraw(e) {
+  if (!drawing) return;
+  if (e.cancelable) e.preventDefault();
+  // p: nuevo punto del trazo.
+  const p = getPos(e);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+  scheduleLivePrediction();
+}
+/**
+ * Termina el trazo al soltar el botón o levantar el dedo.
+ */
+function endDraw() {
+  if (!drawing) return;
+  drawing = false;
+  scheduleLivePrediction();
+}
+
+// Soltar se escucha en window, no en board, para detectarlo también fuera de la
+// pizarra. passive:false es necesario para poder usar preventDefault en táctil.
+board.addEventListener("mousedown", startDraw);
+board.addEventListener("mousemove", moveDraw);
+window.addEventListener("mouseup", endDraw);
+board.addEventListener("touchstart", startDraw, { passive: false });
+board.addEventListener("touchmove", moveDraw, { passive: false });
+window.addEventListener("touchend", endDraw);
+window.addEventListener("touchcancel", endDraw);
+
+/**
+ * Pinta de negro la pizarra y la miniatura. No toca la red ni el dataset.
+ */
+function clearBoard() {
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, board.width, board.height);
+  pCtx.fillStyle = "#000000";
+  pCtx.fillRect(0, 0, GRID, GRID);
+}
+
+/**
+ * Prepara un dibujo para la red: lo recorta, lo centra y lo reduce a 16×16. Así
+ * da igual en qué parte de la pizarra o a qué tamaño se dibuje el número.
+ *
+ * OJO: usa la miniatura (preview) como lienzo de trabajo, así que cada llamada
+ * cambia lo que se ve en ella.
+ *
+ * @param {HTMLCanvasElement} sourceCanvas Canvas con el dibujo original.
+ * @param {CanvasRenderingContext2D|null} readCtx Su contexto, si ya se tiene.
+ * @returns {number[]} 256 valores de 0 a 1, fila a fila; todo ceros si está vacío.
+ */
+function canvasToCenteredGrid(sourceCanvas, readCtx = null) {
+  // sCtx: contexto del que se leen los píxeles.
+  const sCtx = readCtx || sourceCanvas.getContext("2d", { willReadFrequently: true });
+  // w, h: ancho y alto del canvas original.
+  const { width: w, height: h } = sourceCanvas;
+  // data: píxeles en una lista plana, 4 valores (R, G, B, A) de 0 a 255 por píxel.
+  const data = sCtx.getImageData(0, 0, w, h).data;
+
+  // Límites del dibujo. Empiezan "al revés" para que el primer píxel pintado los
+  // sustituya; si no hay ninguno, maxX seguirá siendo -1.
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // Basta con mirar el canal rojo, porque la imagen es en blanco y negro.
+      // El umbral 25 descarta los píxeles casi negros.
+      if (data[(y * w + x) * 4] > 25) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  // Pizarra vacía: miniatura negra y todas las entradas a 0.
+  if (maxX < minX || maxY < minY) {
+    pCtx.fillStyle = "#000000";
+    pCtx.fillRect(0, 0, GRID, GRID);
+    return new Array(INPUT_SIZE).fill(0);
+  }
+
+  // boxW, boxH: ancho y alto del rectángulo que encierra el dibujo.
+  const boxW = maxX - minX + 1;
+  const boxH = maxY - minY + 1;
+  // pad: margen negro alrededor del número, en píxeles de la miniatura.
+  const pad = 2;
+  // targetSize: espacio disponible para el número (16 - 2 - 2 = 12).
+  const targetSize = GRID - pad * 2;
+  // scale: factor de reducción. Se usa el menor para que quepa sin deformarse.
+  const scale = Math.min(targetSize / boxW, targetSize / boxH);
+
+  // drawW, drawH: tamaño final del número dentro de la miniatura.
+  const drawW = boxW * scale;
+  const drawH = boxH * scale;
+  // offsetX, offsetY: posición de la esquina superior izquierda para centrarlo.
+  const offsetX = (GRID - drawW) / 2;
+  const offsetY = (GRID - drawH) / 2;
+
+  pCtx.fillStyle = "#000000";
+  pCtx.fillRect(0, 0, GRID, GRID);
+  pCtx.imageSmoothingEnabled = true;
+  // Copia solo el rectángulo del dibujo, ya reducido y centrado.
+  pCtx.drawImage(sourceCanvas, minX, minY, boxW, boxH, offsetX, offsetY, drawW, drawH);
+
+  // outData: píxeles RGBA de la miniatura resultante.
+  const outData = pCtx.getImageData(0, 0, GRID, GRID).data;
+  // inputs: canal rojo de cada píxel, pasado de 0..255 a 0..1.
+  const inputs = new Array(INPUT_SIZE);
+  for (let i = 0; i < INPUT_SIZE; i++) {
+    inputs[i] = outData[i * 4] / 255;
+  }
+  return inputs;
+}
+
+/**
+ * Lee la pizarra y devuelve las 256 entradas para la red.
+ * @returns {number[]}
+ */
+function getInputsFromBoard() {
+  return canvasToCenteredGrid(board, ctx);
+}
+/**
+ * Actualiza la miniatura con el dibujo actual (aprovecha que
+ * canvasToCenteredGrid pinta en ella; el valor devuelto se ignora).
+ */
+function updatePreview() {
+  canvasToCenteredGrid(board, ctx);
+}
+
+/* ============================================================================
+ * 3. VISUALIZACIÓN DE LA RED Y MAPA DE PESOS DE UNA NEURONA
+ * ============================================================================ */
+
+// netCanvas / netCtx: canvas del esquema de la red y su contexto.
+const netCanvas = document.getElementById("netVis");
+const netCtx = netCanvas.getContext("2d");
+// netExplain: resumen bajo el esquema de lo que se está viendo.
+const netExplain = document.getElementById("netExplain");
+// filterCtx: mapa de pesos de una neurona. effectCtx: esos pesos × tu dibujo.
+const filterCtx = document.getElementById("filterCanvas").getContext("2d");
+const effectCtx = document.getElementById("effectCanvas").getContext("2d");
+// neuronSelect: desplegable para elegir neurona oculta; neuronInfo: sus datos.
+const neuronSelect = document.getElementById("neuronSelect");
+const neuronInfo = document.getElementById("neuronInfo");
+
+// Colores "R, G, B" de las conexiones que suman (azul) y que restan (rojo).
+const COLOR_POS = "56, 189, 248";
+const COLOR_NEG = "248, 113, 113";
+// Radio en píxeles de los círculos de las neuronas ocultas y de salida.
+const HIDDEN_RADIUS = 8;
+const OUTPUT_RADIUS = 11;
+
+// selectedNeuron: neurona oculta (0..31) cuyo filtro se muestra a la derecha.
+let selectedNeuron = 0;
+// focus: qué conexiones se destacan en el esquema.
+//   null                         -> automático: las del dígito ganador
+//   { type: "output", index: d } -> las que llegan al dígito d
+//   { type: "hidden", index: h } -> las que salen de la neurona oculta h
+let focus = null;
+// lastHidden / lastProbs: resultados de la última predicción, para poder redibujar
+// sin recalcular. Valen null si aún no hay predicción.
+let lastHidden = null;
+let lastProbs = null;
+
+// Rellena el desplegable con una opción (opt) por neurona oculta.
+for (let h = 0; h < HIDDEN_SIZE; h++) {
+  const opt = document.createElement("option");
+  opt.value = h;
+  opt.textContent = `Oculta #${h}`;
+  neuronSelect.appendChild(opt);
+}
+neuronSelect.onchange = () => selectHidden(Number(neuronSelect.value));
+
+/**
+ * Selecciona una neurona oculta: destaca sus conexiones y muestra su filtro.
+ * @param {number} h Índice de la neurona (0..31).
+ */
+function selectHidden(h) {
+  selectedNeuron = h;
+  neuronSelect.value = String(h);
+  focus = { type: "hidden", index: h };
+  drawNeuronFilter(h);
+  drawNetwork(lastHidden, lastProbs);
+}
+
+/**
+ * Calcula dónde va cada elemento del esquema según el espacio disponible.
+ *
+ * @param {number} w Ancho del canvas en píxeles de pantalla.
+ * @param {number} h Alto del canvas en píxeles de pantalla.
+ * @returns {object} narrow = pantalla estrecha; box = recuadro de entrada;
+ *   hidden y outputs = centro {x, y} de cada neurona.
+ */
+function getLayout(w, h) {
+  const narrow = w < 520;
+  // top, bottom: márgenes; usable: alto que se reparten las neuronas.
+  const top = 42, bottom = 14;
+  const usable = h - top - bottom;
+
+  const size = narrow ? 72 : 128;
+  const box = { x: narrow ? 8 : 24, y: top + (usable - size) / 2, size };
+
+  // outX: columna de salida. hidX: centro de la capa oculta. gap: separación.
+  const outX = w - (narrow ? 96 : 190);
+  const boxRight = box.x + size;
+  const hidX = boxRight + (outX - boxRight) * 0.36;
+  const gap = narrow ? 11 : 14;
+
+  // Las ocultas van en zigzag, en dos columnas, para que quepan más grandes.
+  const rows = HIDDEN_SIZE / 2;
+  const hidden = Array.from({ length: HIDDEN_SIZE }, (_, i) => ({
+    x: hidX + (i % 2 ? gap : -gap),
+    y: top + ((Math.floor(i / 2) + (i % 2 ? 0.75 : 0.25)) / rows) * usable
+  }));
+  const outputs = Array.from({ length: OUTPUT_SIZE }, (_, i) => ({
+    x: outX,
+    y: top + ((i + 0.5) / OUTPUT_SIZE) * usable
+  }));
+  return { narrow, box, hidX, hidden, outputs };
+}
+
+/**
+ * Pinta 256 valores como imagen de 16×16: verde = positivo, magenta = negativo,
+ * negro = casi 0. El brillo es relativo al valor más grande de la imagen.
+ *
+ * @param {CanvasRenderingContext2D} c Contexto de un canvas de 16×16.
+ * @param {number[]} values Los 256 valores, fila a fila.
+ */
+function paintSignedGrid(c, values) {
+  // maxAbs: mayor valor absoluto. El mínimo evita dividir entre cero.
+  const maxAbs = Math.max(0.001, ...values.map(Math.abs));
+  const img = c.createImageData(GRID, GRID);
+  for (let i = 0; i < INPUT_SIZE; i++) {
+    // a: intensidad de 0 a 1; r, g, b: color a plena intensidad.
+    const a = Math.abs(values[i]) / maxAbs;
+    const [r, g, b] = values[i] >= 0 ? [50, 220, 110] : [220, 60, 170];
+    img.data.set([a * r, a * g, a * b, 255], i * 4);
+  }
+  c.putImageData(img, 0, 0);
+}
+
+/**
+ * Muestra los dos mapas de una neurona oculta y sus datos:
+ *   - filtro: qué píxeles la activan o la frenan, sea cual sea el dibujo;
+ *   - efecto: solo los píxeles de TU dibujo, según sumen o resten.
+ *
+ * @param {number} hIdx Índice de la neurona oculta (0..31).
+ */
+function drawNeuronFilter(hIdx) {
+  const weights = nn.wIH[hIdx];
+  paintSignedGrid(filterCtx, weights);
+
+  // pixels: la miniatura actual, que es justo lo que recibe la red.
+  const pixels = pCtx.getImageData(0, 0, GRID, GRID).data;
+  paintSignedGrid(effectCtx, weights.map((weight, i) => weight * pixels[i * 4] / 255));
+
+  // actText: activación en la última predicción, si la hay.
+  const actText = lastHidden ? ` · activación: ${Math.round(lastHidden[hIdx] * 100)}%` : "";
+  neuronInfo.textContent = `Oculta #${hIdx}${actText} · sesgo: ${nn.bH[hIdx].toFixed(2)}`;
+}
+
+/**
+ * Dibuja el esquema completo: entrada, neuronas ocultas, conexiones y salidas.
+ *
+ * El grosor de cada línea es su APORTACIÓN: activación de la neurona × peso, es
+ * decir, los puntos que suma o resta a ese dígito con el dibujo actual.
+ *
+ * @param {number[]|null} hidden Activación de las ocultas; null si no hay predicción.
+ * @param {number[]|null} probs  Probabilidad de cada dígito; null si no hay predicción.
+ */
+function drawNetwork(hidden, probs) {
+  // w, h: tamaño visible. dpr: píxeles físicos por píxel CSS; dibujar a esa
+  // resolución evita que se vea borroso en pantallas de alta densidad.
+  const w = netCanvas.clientWidth;
+  const h = netCanvas.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  netCanvas.width = Math.round(w * dpr);
+  netCanvas.height = Math.round(h * dpr);
+  netCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const { narrow, box, hidX, hidden: hCoords, outputs: oCoords } = getLayout(w, h);
+  // best: dígito más probable; -1 si no hay predicción.
+  const best = probs ? probs.indexOf(Math.max(...probs)) : -1;
+  // active: lo que se destaca; si el usuario no ha elegido nada, el ganador.
+  const active = focus || (best >= 0 ? { type: "output", index: best } : null);
+
+  // Cabecera con el nombre de cada columna.
+  netCtx.fillStyle = "#162033";
+  netCtx.fillRect(0, 0, w, 30);
+  netCtx.fillStyle = "#cbd5e1";
+  netCtx.font = "600 12px system-ui, sans-serif";
+  netCtx.textBaseline = "middle";
+  netCtx.textAlign = "center";
+  netCtx.fillText(narrow ? "Entrada" : "Entrada 16×16", box.x + box.size / 2, 15);
+  netCtx.fillText(narrow ? "Ocultas" : `Capa oculta (${HIDDEN_SIZE})`, hidX, 15);
+  netCtx.fillText("Salida", oCoords[0].x + (narrow ? 34 : 80), 15);
+
+  // Haz amarillo: recuerda que la neurona elegida mira la imagen entera.
+  const sel = hCoords[selectedNeuron];
+  netCtx.fillStyle = "rgba(250, 204, 21, 0.10)";
+  netCtx.beginPath();
+  netCtx.moveTo(box.x + box.size, box.y);
+  netCtx.lineTo(sel.x, sel.y);
+  netCtx.lineTo(box.x + box.size, box.y + box.size);
+  netCtx.fill();
+
+  // Miniatura de entrada, sin suavizar para que se distingan los píxeles.
+  netCtx.imageSmoothingEnabled = false;
+  netCtx.drawImage(preview, box.x, box.y, box.size, box.size);
+  netCtx.strokeStyle = "#475569";
+  netCtx.lineWidth = 1.5;
+  netCtx.strokeRect(box.x, box.y, box.size, box.size);
+
+  // links: todas las conexiones. value = aportación; sin predicción se supone
+  // una activación neutra de 0.5. on = si está entre las destacadas.
+  const links = [];
+  for (let o = 0; o < OUTPUT_SIZE; o++) {
+    for (let i = 0; i < HIDDEN_SIZE; i++) {
+      const value = nn.wHO[o][i] * (hidden ? hidden[i] : 0.5);
+      const on = !!active && active.index === (active.type === "output" ? o : i);
+      links.push({ o, i, value, on });
+    }
+  }
+  // maxValue: mayor aportación, para que todos los grosores sean comparables.
+  const maxValue = Math.max(0.001, ...links.map(l => Math.abs(l.value)));
+  // Las destacadas se dibujan al final para que queden encima.
+  links.sort((a, b) => a.on - b.on || Math.abs(a.value) - Math.abs(b.value));
+  for (const { o, i, value, on } of links) {
+    // s: importancia relativa de la conexión, de 0 a 1.
+    const s = Math.abs(value) / maxValue;
+    const alpha = on ? 0.25 + 0.75 * s : 0.12 * s;
+    netCtx.strokeStyle = `rgba(${value >= 0 ? COLOR_POS : COLOR_NEG}, ${alpha})`;
+    netCtx.lineWidth = on ? 0.5 + 5 * s : 1;
+    // from, to: extremos. La curva separa las líneas mejor que una recta.
+    const from = hCoords[i], to = oCoords[o];
+    const midX = (from.x + to.x) / 2;
+    netCtx.beginPath();
+    netCtx.moveTo(from.x, from.y);
+    netCtx.bezierCurveTo(midX, from.y, midX, to.y, to.x, to.y);
+    netCtx.stroke();
+  }
+
+  // Neuronas ocultas: más claras cuanto más activas; amarilla la elegida.
+  hCoords.forEach(({ x, y }, i) => {
+    const act = hidden ? hidden[i] : 0;
+    netCtx.fillStyle = `rgb(${30 + act * 218}, ${41 + act * 209}, ${59 + act * 193})`;
+    netCtx.strokeStyle = i === selectedNeuron ? "#facc15" : "#64748b";
+    netCtx.lineWidth = i === selectedNeuron ? 3 : 1;
+    netCtx.beginPath();
+    netCtx.arc(x, y, HIDDEN_RADIUS, 0, Math.PI * 2);
+    netCtx.fill();
+    netCtx.stroke();
+  });
+
+  // Salidas: círculo con el dígito, barra de probabilidad y porcentaje.
+  oCoords.forEach(({ x, y }, d) => {
+    const p = probs ? probs[d] : 0;
+    // isFocus: true si se están destacando las conexiones de este dígito.
+    const isFocus = !!active && active.type === "output" && active.index === d;
+    netCtx.fillStyle = d === best ? "#16a34a" : "#1e293b";
+    netCtx.strokeStyle = isFocus ? "#f8fafc" : "#64748b";
+    netCtx.lineWidth = isFocus ? 2.5 : 1;
+    netCtx.beginPath();
+    netCtx.arc(x, y, OUTPUT_RADIUS, 0, Math.PI * 2);
+    netCtx.fill();
+    netCtx.stroke();
+    netCtx.fillStyle = "#f8fafc";
+    netCtx.font = "700 13px system-ui, sans-serif";
+    netCtx.textAlign = "center";
+    netCtx.fillText(String(d), x, y + 1);
+
+    // barX, barW: inicio y longitud máxima de la barra.
+    const barX = x + 20;
+    const barW = w - barX - 46;
+    netCtx.fillStyle = "#1e293b";
+    netCtx.fillRect(barX, y - 4, barW, 8);
+    netCtx.fillStyle = d === best ? "#22c55e" : "#38bdf8";
+    netCtx.fillRect(barX, y - 4, barW * p, 8);
+    netCtx.fillStyle = d === best ? "#86efac" : "#cbd5e1";
+    netCtx.font = `${d === best ? "700 " : ""}12px system-ui, sans-serif`;
+    netCtx.textAlign = "right";
+    netCtx.fillText(`${Math.round(p * 100)}%`, w - 8, y + 1);
+  });
+
+  drawExplanation(hidden, probs, active);
+}
+
+/**
+ * Escribe bajo el esquema el resumen de lo destacado, en dos columnas: las 3
+ * aportaciones que más suman y las 3 que más restan, con una barra cada una.
+ *
+ * @param {number[]|null} hidden Activación de las ocultas; null si no hay predicción.
+ * @param {number[]|null} probs  Probabilidad de cada dígito; null si no hay predicción.
+ * @param {{type: string, index: number}|null} active Elemento destacado.
+ */
+function drawExplanation(hidden, probs, active) {
+  if (!hidden || !active) {
+    netExplain.innerHTML = `<div class="ex-none">Dibuja un número para ver qué neuronas deciden el resultado.</div>`;
+    return;
+  }
+
+  // toDigit: true si se destaca un dígito; false si es una neurona oculta.
+  const toDigit = active.type === "output";
+  const n = active.index;
+  // items: aportaciones que se comparan. Se descartan las menores de 0.05, que
+  // redondeadas serían 0.0 y no aportan nada.
+  const items = (toDigit
+    ? hidden.map((act, h) => ({ name: `Oculta #${h}`, value: act * nn.wHO[n][h] }))
+    : nn.wHO.map((weights, o) => ({ name: `Dígito ${o}`, value: hidden[n] * weights[n] }))
+  ).filter(item => Math.abs(item.value) >= 0.05);
+  // maxAbs: mayor aportación; su barra ocupa todo el ancho.
+  const maxAbs = Math.max(0.05, ...items.map(item => Math.abs(item.value)));
+
+  // column: HTML de una columna. sign: 1 = lo que suma, -1 = lo que resta.
+  const column = (title, color, sign) => {
+    const rows = items
+      .filter(item => item.value * sign > 0)
+      .sort((a, b) => (b.value - a.value) * sign)
+      .slice(0, 3)
+      .map(({ name, value }) => `
+        <div class="ex-row">
+          <span>${name}</span>
+          <div style="color:rgb(${color})"><div class="ex-bar" style="width:${Math.abs(value) / maxAbs * 100}%"></div></div>
+          <span>${sign > 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}</span>
+        </div>`)
+      .join("");
+    return `<div>
+      <div class="ex-head" style="color:rgb(${color})">${title}</div>
+      ${rows || `<div class="ex-none">Nada apreciable</div>`}
+    </div>`;
+  };
+
+  const title = toDigit
+    ? `Dígito ${n} · probabilidad: ${Math.round(probs[n] * 100)}%`
+    : `Oculta #${n} · activación: ${Math.round(hidden[n] * 100)}%`;
+  netExplain.innerHTML = `
+    <div class="ex-title">${title}</div>
+    <div class="ex-cols">
+      ${column(toDigit ? "Más suman" : "Suma más a", COLOR_POS, 1)}
+      ${column(toDigit ? "Más restan" : "Resta más a", COLOR_NEG, -1)}
+    </div>`;
+}
+
+// Clic en el esquema: destaca una neurona oculta o un dígito. Un segundo clic
+// sobre lo mismo vuelve al modo automático (el dígito ganador).
+netCanvas.addEventListener("click", (e) => {
+  // mx, my: posición del clic dentro del canvas.
+  const rect = netCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const { hidden, outputs } = getLayout(netCanvas.clientWidth, netCanvas.clientHeight);
+
+  // nearest: índice del punto de la lista más cercano al clic.
+  const dist = p => Math.hypot(mx - p.x, my - p.y);
+  const nearest = points => points.reduce((b, p, i) => (dist(p) < dist(points[b]) ? i : b), 0);
+
+  // target: lo que se ha pulsado. En la salida vale toda la fila, barra incluida.
+  let target = null;
+  if (mx > outputs[0].x - 16) {
+    const row = outputs.map(p => ({ x: mx, y: p.y }));
+    target = { type: "output", index: nearest(row) };
+  } else if (dist(hidden[nearest(hidden)]) < 18) {
+    target = { type: "hidden", index: nearest(hidden) };
+  }
+  if (!target) return;
+
+  if (focus && focus.type === target.type && focus.index === target.index) {
+    focus = null;
+  } else if (target.type === "hidden") {
+    selectHidden(target.index);
+    return;
+  } else {
+    focus = target;
+  }
+  drawNetwork(lastHidden, lastProbs);
+});
+
+// Redibuja el esquema cuando cambia su tamaño (girar el móvil, por ejemplo).
+new ResizeObserver(() => drawNetwork(lastHidden, lastProbs)).observe(netCanvas);
+
+/* ============================================================================
+ * 4. EJEMPLOS BASE Y ENTRENAMIENTO
+ * ============================================================================ */
+
+// nn: la red que usa toda la página. Se sustituye por otra al reiniciar.
+let nn = new NeuralNetwork(INPUT_SIZE, HIDDEN_SIZE, OUTPUT_SIZE, 0.12);
+// dataset: ejemplos de entrenamiento, con la forma { inputs, label, isBase }:
+//   inputs = los 256 píxeles; label = dígito correcto;
+//   isBase = true si es un ejemplo automático, false si lo dibujó el usuario.
+// Solo vive en memoria: se pierde al recargar.
+let dataset = [];
+
+/**
+ * Convierte un dígito en la salida ideal de la red ("one-hot"): todo ceros salvo
+ * un 1 en su posición. Ejemplo: 3 -> [0,0,0,1,0,0,0,0,0,0].
+ *
+ * @param {number} digit Dígito de 0 a 9.
+ * @returns {number[]} Lista de 10 valores.
+ */
+function makeOneHot(digit) {
+  // arr: la lista que se devuelve.
+  const arr = new Array(OUTPUT_SIZE).fill(0);
+  arr[digit] = 1;
+  return arr;
+}
+
+// Cuántas versiones deformadas se crean de cada dígito, fuente y grosor.
+const VARIANTS = 3;
+
+/**
+ * Número aleatorio dentro de un rango.
+ *
+ * @param {number} min Valor mínimo.
+ * @param {number} max Valor máximo.
+ * @returns {number}
+ */
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+/**
+ * Escribe un dígito deformado al azar, para imitar la variedad de la escritura
+ * a mano. El tamaño y la posición no importan: después se recorta y centra.
+ *
+ * @param {CanvasRenderingContext2D} c Contexto del canvas donde se escribe.
+ * @param {number} digit Dígito de 0 a 9.
+ * @param {string} font  Tipografía y grosor, en formato CSS.
+ */
+function drawDistortedDigit(c, digit, font) {
+  // size: lado del canvas (es cuadrado).
+  const size = c.canvas.width;
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, size, size);
+
+  // save/restore evita que las deformaciones se acumulen entre dígitos.
+  c.save();
+  c.translate(size / 2, size / 2);
+  // Giro de hasta unos 11 grados a cada lado.
+  c.rotate(randomBetween(-0.2, 0.2));
+  // Inclinación lateral, como una letra cursiva.
+  c.transform(1, 0, randomBetween(-0.2, 0.2), 1, 0, 0);
+  // Más estrecho o más ancho.
+  c.scale(randomBetween(0.7, 1.1), 1);
+
+  c.font = font;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = "#fff";
+  c.fillText(String(digit), 0, 0);
+  // El contorno añade grosor al trazo.
+  c.strokeStyle = "#fff";
+  c.lineJoin = "round";
+  c.lineWidth = randomBetween(1, 16);
+  c.strokeText(String(digit), 0, 0);
+  c.restore();
+}
+
+/**
+ * Crea 300 ejemplos con tipografías del sistema:
+ * 10 dígitos × 5 fuentes × 2 grosores × 3 variantes deformadas (VARIANTS).
+ *
+ * Sustituye los ejemplos base anteriores, así que se puede llamar varias veces
+ * sin duplicarlos, y conserva los dibujos enseñados por el usuario.
+ */
+function generateBaseDataset() {
+  dataset = dataset.filter(sample => !sample.isBase);
+
+  // off: canvas auxiliar que no se muestra en la página; oCtx: su contexto.
+  const off = document.createElement("canvas");
+  off.width = 264; off.height = 264;
+  const oCtx = off.getContext("2d", { willReadFrequently: true });
+
+  // fonts: tipografías usadas. Si alguna no está instalada, el navegador la
+  // sustituye por otra; las deformaciones evitan que salgan ejemplos idénticos.
+  const fonts = ["sans-serif", "Arial", "Georgia", "Verdana", "Trebuchet MS"];
+
+  for (let digit = 0; digit <= 9; digit++) {
+    for (const fontName of fonts) {
+      for (const weight of ["bold", "normal"]) {
+        for (let v = 0; v < VARIANTS; v++) {
+          drawDistortedDigit(oCtx, digit, `${weight} 200px ${fontName}`);
+          // inputs: el dígito ya convertido en 256 valores.
+          const inputs = canvasToCenteredGrid(off, oCtx);
+          dataset.push({ inputs, label: digit, isBase: true });
+        }
+      }
+    }
+  }
+  // Los pasos anteriores han usado la miniatura; se restaura el dibujo del usuario.
+  updatePreview();
+}
+
+/**
+ * Entrena la red repasando el dataset completo varias veces.
+ * Bloquea la página mientras trabaja.
+ *
+ * @param {number} epochs Número de repasos completos ("épocas").
+ */
+function trainEpochs(epochs = 80) {
+  for (let e = 0; e < epochs; e++) {
+    // shuffled: copia desordenada, para que la red no dependa del orden de los
+    // ejemplos. Es una mezcla sencilla, no perfectamente uniforme.
+    const shuffled = [...dataset].sort(() => Math.random() - 0.5);
+    for (const sample of shuffled) {
+      nn.train(sample.inputs, makeOneHot(sample.label));
+    }
+  }
+}
+
+/* ============================================================================
+ * 5. INTERFAZ GRÁFICA
+ * ============================================================================ */
+
+// barsDiv: contenedor de las barras de probabilidad.
+const barsDiv = document.getElementById("bars");
+// predDiv: texto grande con el dígito predicho.
+const predDiv = document.getElementById("prediction");
+// statusDiv: mensajes de estado para el usuario.
+const statusDiv = document.getElementById("status");
+// trainButtonsDiv: contenedor de los botones del 0 al 9.
+const trainButtonsDiv = document.getElementById("trainButtons");
+
+// Crea una barra por dígito (d). Los id bar-N y pct-N permiten actualizarlas luego.
+for (let d = 0; d <= 9; d++) {
+  barsDiv.innerHTML += `
+    <div class="bar-row">
+      <span>${d}</span>
+      <div class="bar-bg"><div class="bar-fill" id="bar-${d}"></div></div>
+      <span id="pct-${d}">0%</span>
+    </div>`;
+}
+
+// Crea los botones con los que el usuario indica qué número ha dibujado.
+for (let d = 0; d <= 9; d++) {
+  // btn: botón del dígito d.
+  const btn = document.createElement("button");
+  btn.textContent = d;
+  // Al pulsarlo: guarda el dibujo como ejemplo, reentrena y vuelve a predecir.
+  btn.onclick = () => {
+    // inputs: el dibujo actual convertido en 256 valores.
+    const inputs = getInputsFromBoard();
+    if (inputs.every(v => v === 0)) {
+      statusDiv.textContent = "Dibuja un número primero en la pizarra.";
+      return;
+    }
+    dataset.push({ inputs, label: d, isBase: false });
+    trainEpochs(35);
+    statusDiv.textContent = `¡Aprendido! Añadido "${d}". Dataset: ${dataset.length} ejemplos.`;
+    runPrediction();
+  };
+  trainButtonsDiv.appendChild(btn);
+}
+
+/**
+ * Deja los resultados en blanco: texto, barras y esquema de la red.
+ */
+function clearResults() {
+  predDiv.textContent = "—";
+  focus = null;
+  lastHidden = null;
+  lastProbs = null;
+  for (let d = 0; d <= 9; d++) {
+    document.getElementById(`bar-${d}`).style.width = "0%";
+    document.getElementById(`pct-${d}`).textContent = "0%";
+  }
+  drawNetwork(null, null);
+  drawNeuronFilter(selectedNeuron);
+}
+
+// livePending: true si ya hay una predicción en vivo pedida y sin ejecutar.
+let livePending = false;
+
+/**
+ * Pide una predicción para el próximo refresco de pantalla. El ratón puede
+ * enviar muchos eventos seguidos; así se calcula como mucho una por refresco.
+ */
+function scheduleLivePrediction() {
+  if (livePending) return;
+  livePending = true;
+  requestAnimationFrame(() => {
+    livePending = false;
+    runPrediction();
+  });
+}
+
+/**
+ * Predice el dígito de la pizarra y actualiza texto, barras y esquema.
+ * Si la pizarra está vacía no predice nada: deja los resultados en blanco.
+ *
+ * @returns {boolean} true si había un dibujo que predecir.
+ */
+function runPrediction() {
+  const inputs = getInputsFromBoard();
+  if (inputs.every(v => v === 0)) {
+    clearResults();
+    return false;
+  }
+
+  // hidden y probs: resultado de la red (ver forward).
+  const { hidden, probs } = nn.forward(inputs);
+  lastHidden = hidden;
+  lastProbs = probs;
+
+  // bestDigit: dígito con mayor probabilidad.
+  let bestDigit = 0;
+  for (let i = 1; i < 10; i++) {
+    if (probs[i] > probs[bestDigit]) bestDigit = i;
+  }
+
+  predDiv.textContent = `${bestDigit} (${Math.round(probs[bestDigit] * 100)}%)`;
+
+  for (let d = 0; d <= 9; d++) {
+    // pct: probabilidad en porcentaje; bar: elemento que dibuja la barra.
+    const pct = Math.round(probs[d] * 100);
+    const bar = document.getElementById(`bar-${d}`);
+    bar.style.width = `${pct}%`;
+    // La clase "top" pinta de verde la barra ganadora.
+    bar.classList.toggle("top", d === bestDigit);
+    document.getElementById(`pct-${d}`).textContent = `${pct}%`;
+  }
+
+  drawNetwork(hidden, probs);
+  drawNeuronFilter(selectedNeuron);
+  return true;
+}
+
+// Botón "Predecir": avisa si no hay nada dibujado.
+document.getElementById("btnPredict").onclick = () => {
+  if (!runPrediction()) {
+    statusDiv.textContent = "Dibuja un número primero en la pizarra.";
+  }
+};
+// Botón "Borrar": limpia el dibujo y los resultados, pero conserva lo aprendido.
+document.getElementById("btnClear").onclick = () => {
+  clearBoard();
+  clearResults();
+};
+// Botón "Cargar ejemplos base y entrenar".
+document.getElementById("btnBootstrap").onclick = () => {
+  statusDiv.textContent = "Generando ejemplos base centrados y entrenando...";
+  // La espera de 20 ms permite que se vea el mensaje antes de que el
+  // entrenamiento bloquee la página.
+  setTimeout(() => {
+    generateBaseDataset();
+    trainEpochs(90);
+    statusDiv.textContent = `¡Listo! Red entrenada con ${dataset.length} ejemplos.`;
+    runPrediction();
+  }, 20);
+};
+// Botón "Reiniciar red": olvida todo lo aprendido y borra los ejemplos.
+document.getElementById("btnReset").onclick = () => {
+  nn = new NeuralNetwork(INPUT_SIZE, HIDDEN_SIZE, OUTPUT_SIZE, 0.12);
+  dataset = [];
+  clearBoard();
+  clearResults();
+  statusDiv.textContent = "Red reiniciada desde cero.";
+};
+
+// Estado inicial al abrir la página.
+clearBoard();
+drawNetwork(null, null);
+drawNeuronFilter(selectedNeuron);
+</script>
+</body>
+</html>

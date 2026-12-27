@@ -4,99 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cómo funciona la red neuronal, paso a paso</title>
-  <style>
-    /* Mismos colores que index.html, para que las capturas y el texto formen un conjunto. */
-    :root {
-      --bg: #0f172a; --panel: #1e293b; --line: #334155; --text: #e2e8f0; --soft: #a3b1c6;
-      --blue: #38bdf8; --red: #f87171; --green: #4ade80; --pink: #e879c9; --yellow: #facc15;
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 20px; }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-    body {
-      margin: 0 auto; max-width: 1120px; padding: 24px 20px 80px;
-      background: var(--bg); color: var(--text);
-      font: 1.03rem/1.65 system-ui, -apple-system, sans-serif;
-      display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 0 48px;
-    }
-    header, main { grid-column: 2; min-width: 0; max-width: 780px; }
-    /* Índice: acompaña a la lectura en pantallas anchas. */
-    nav { grid-column: 1; grid-row: 1 / span 2; }
-    .toc { position: sticky; top: 24px; font-size: 0.9rem; line-height: 1.4; }
-    .toc ol { list-style: none; margin: 14px 0 0; padding: 0; }
-    .toc li a { display: block; padding: 5px 0; color: var(--soft); text-decoration: none; }
-    .toc li a:hover { color: var(--text); text-decoration: underline; }
-    a { color: #7dd3fc; }
-    a:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; border-radius: 3px; }
-    .back { font-weight: 600; }
-    h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.15; margin: 0 0 14px; text-wrap: balance; }
-    h2 { font-size: 1.55rem; line-height: 1.25; margin: 0 0 14px; text-wrap: balance; }
-    h3 { font-size: 1.12rem; line-height: 1.35; margin: 34px 0 8px; color: #7dd3fc; }
-    section { margin-top: 72px; }
-    p { margin: 0 0 14px; }
-    ul, ol { margin: 0 0 16px; padding-left: 24px; }
-    li { margin-bottom: 6px; }
-    .lead { font-size: 1.12rem; color: var(--soft); }
-    code { font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #bae6fd; overflow-wrap: break-word; }
-    /* Fragmentos copiados de index.html. */
-    pre {
-      margin: 0 0 16px; padding: 14px 16px; overflow-x: auto;
-      background: #0a1020; border: 1px solid var(--line); border-radius: 8px;
-      line-height: 1.55; font-size: 0.88rem; tab-size: 2;
-    }
-    pre code { font-size: inherit; color: #e2e8f0; overflow-wrap: normal; font-variant-ligatures: none; }
-    /* Colores del código. Las clases hljs-* las añade highlight.js. */
-    .hljs-comment { color: #8c9db5; }
-    .hljs-keyword { color: #f0abfc; }
-    .hljs-number, .hljs-literal { color: #fdba74; }
-    .hljs-string { color: #86efac; }
-    .hljs-title, .hljs-built_in { color: #7dd3fc; }
-    .hljs-variable, .hljs-property, .hljs-attr { color: #fde68a; }
-    .hljs-subst { color: #e2e8f0; }
-    figure { margin: 22px 0 26px; }
-    figure img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
-    figcaption { margin-top: 8px; font-size: 0.9rem; line-height: 1.5; color: var(--soft); }
-    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .side { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 26px; align-items: start; }
-    .side figure { margin: 4px 0 16px; }
-    /* Recuadro que conecta el código con lo que se ve en la aplicación. */
-    .ui { background: var(--panel); border-radius: 10px; padding: 14px 18px; margin: 0 0 20px; }
-    .ui strong:first-child { color: var(--yellow); }
-    .ui p:last-child { margin-bottom: 0; }
-    .formula { font: 1.02rem/1.6 ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border-radius: 8px; padding: 12px 16px; overflow-x: auto; margin: 0 0 16px; }
-    .scroll { overflow-x: auto; margin: 0 0 20px; }
-    table { border-collapse: collapse; width: 100%; font-size: 0.92rem; line-height: 1.45; }
-    th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--soft); font-weight: 600; }
-    .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    /* Barras dentro de las tablas. */
-    .b { display: block; height: 10px; border-radius: 3px; background: var(--blue); min-width: 1px; margin-top: 5px; }
-    .b.g { background: #22c55e; } .b.r { background: var(--red); }
-    .num { display: inline-block; min-width: 24px; height: 24px; border-radius: 12px; background: var(--yellow); color: #0f172a; font: 700 0.85rem/24px system-ui, sans-serif; text-align: center; }
-    .pos { color: var(--blue); } .neg { color: var(--red); } .on { color: var(--green); } .off { color: var(--pink); } .sel { color: var(--yellow); }
-    /* Los 256 valores del ejemplo. */
-    .grid16 { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); width: 100%; min-width: 560px; border: 1px solid var(--line); }
-    .grid16 span { aspect-ratio: 1; display: grid; place-items: center; font-size: 0.72rem; font-variant-numeric: tabular-nums; }
-    svg { display: block; width: 100%; min-width: 620px; height: auto; }
-    svg text { font-family: system-ui, sans-serif; fill: var(--text); font-size: 14px; }
-    svg .s { fill: var(--soft); font-size: 13px; }
-    @media (max-width: 860px) {
-      body { display: block; padding: 18px 16px 60px; }
-      .toc { position: static; margin-bottom: 32px; }
-      .toc ol { columns: 2; column-gap: 24px; }
-      section { margin-top: 56px; }
-    }
-    @media (max-width: 560px) {
-      .pair, .side { grid-template-columns: 1fr; }
-      .side img { max-width: 240px; }
-    }
-  </style>
+  <link rel="stylesheet" href="ayuda.css" />
 </head>
 <body>
 
 <nav aria-label="Índice">
   <div class="toc">
-    <a class="back" href="index.html">← Ir a la aplicación</a>
+    <a class="back" href="numeros.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
     <ol>
       <li><a href="#inicio">Primeros pasos</a></li>
       <li><a href="#mapa">La pantalla y su código</a></li>
@@ -119,7 +33,7 @@
 <header>
   <h1>Cómo funciona una red neuronal que lee números</h1>
   <p class="lead">Dibujas un 3 y la página responde «3». Este tutorial sigue ese dibujo por todo el código: cómo se convierte en números, cómo decide la red y cómo ha aprendido a decidir.</p>
-  <p>No hace falta saber JavaScript. Cada fragmento de código es una copia exacta de <code>index.html</code> y viene explicado con palabras. Si no sabes programar, puedes saltarte el código y seguir el texto. Lo ideal es tener <a href="index.html" target="_blank">la aplicación abierta</a> al lado e ir probando.</p>
+  <p>No hace falta saber JavaScript. Cada fragmento de código es una copia exacta de <code>numeros.html</code> y viene explicado con palabras. Si no sabes programar, puedes saltarte el código y seguir el texto. Lo ideal es tener <a href="numeros.html" target="_blank">la aplicación abierta</a> al lado e ir probando.</p>
 </header>
 
 <main>
@@ -740,7 +654,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <li>Convierte un 3 en un 8 cerrando las curvas y busca qué neuronas se encienden.</li>
     <li>Dibuja una estrella. ¿Qué número elige y con cuánta seguridad?</li>
   </ul>
-  <h3>Cambiando un número en <code>index.html</code></h3>
+  <h3>Cambiando un número en <code>numeros.html</code></h3>
   <div class="scroll"><table>
     <tr><th>Qué cambiar</th><th>Prueba con</th><th>En qué fijarte</th></tr>
     <tr><td><code>HIDDEN_SIZE</code> (32)</td><td>2 y 64</td><td>Con 2 no hay sitio para distinguir diez dígitos: en nuestras pruebas acertó menos de la mitad de sus propios ejemplos. Con 64 hace más cuentas y tarda más en entrenar.</td></tr>
@@ -765,6 +679,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <tr><td>Reconocer objetos en fotos</td><td>De decenas a más de cien</td></tr>
     <tr><td>Modelos de lenguaje</td><td>Normalmente, decenas de bloques con varias capas cada uno</td></tr>
   </table></div>
+  <p>Puedes ver una red con dos capas ocultas en el <a href="dibujos.html">ejemplo de los dibujos</a>, y una con muchas más en el <a href="fotos.html">de las fotos</a>.</p>
   <p>Para leer cifras sueltas basta con una. Aquí suele ayudar más enseñarle dibujos variados que añadir capas. Además, la aplicación no permite cambiar su número: habría que reescribir <code>forward</code>, <code>train</code> y el esquema.</p>
 
   <h3>Lo que esta red no puede hacer</h3>
@@ -779,7 +694,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
 
 <section id="indice">
   <h2>Todas las funciones</h2>
-  <p>En el mismo orden en que aparecen en <code>index.html</code>.</p>
+  <p>En el mismo orden en que aparecen en <code>numeros.html</code>.</p>
   <div class="scroll"><table>
     <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
     <tr><th colspan="3">Red neuronal</th></tr>
@@ -833,7 +748,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <tr><td><strong>Softmax</strong></td><td>Función que convierte puntuaciones en probabilidades.</td></tr>
     <tr><td><strong>Tasa de aprendizaje</strong></td><td>Tamaño de cada corrección.</td></tr>
   </table></div>
-  <p><a class="back" href="index.html">← Ir a la aplicación y probarlo</a></p>
+  <p><a class="back" href="numeros.html">← Ir a la aplicación y probarlo</a></p>
 </section>
 
 </main>

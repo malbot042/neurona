@@ -1,0 +1,179 @@
+/* Estilo común de todas las páginas de ejemplo y de la portada. */
+* { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+body {
+  max-width: 1020px; margin: 16px auto; padding: 0 12px 32px;
+  background: #0f172a; color: #e2e8f0;
+}
+h1 { font-size: clamp(1.2rem, 4vw, 1.45rem); margin: 0 0 6px; }
+p.sub { color: #94a3b8; margin: 0 0 14px; font-size: 0.9rem; line-height: 1.4; }
+.grid {
+  display: grid; grid-template-columns: 300px 1fr; gap: 18px;
+  align-items: start; margin-top: 12px;
+}
+.card {
+  background: #1e293b; border: 1px solid #334155;
+  border-radius: 12px; padding: 14px;
+}
+/* Pizarra donde dibuja el usuario. touch-action:none evita que la página haga scroll al dibujar con el dedo. */
+#board {
+  width: 100%; max-width: 264px; aspect-ratio: 1 / 1; height: auto;
+  background: #000; border: 2px solid #475569; border-radius: 8px;
+  cursor: crosshair; touch-action: none; display: block; margin: 0 auto;
+}
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.row.stretch button { flex: 1 1 120px; }
+button {
+  background: #334155; color: #f8fafc; border: 1px solid #475569;
+  border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 0.92rem;
+  min-height: 40px; -webkit-tap-highlight-color: transparent;
+}
+button:hover { background: #475569; }
+button:active { transform: scale(0.98); }
+button.primary { background: #2563eb; border-color: #3b82f6; }
+button.primary:hover { background: #1d4ed8; }
+button.danger { background: #991b1b; border-color: #b91c1c; }
+.train-digits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.pred-big {
+  font-size: clamp(1.8rem, 7vw, 2.2rem); font-weight: 700; color: #38bdf8;
+  margin: 4px 0 12px;
+}
+/* Barras de probabilidad: una fila por dígito (número | barra | porcentaje). */
+.bar-row {
+  display: grid; grid-template-columns: 18px 1fr 44px;
+  align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.85rem;
+}
+.bar-bg { background: #0f172a; border-radius: 4px; height: 14px; overflow: hidden; }
+.bar-fill { background: #38bdf8; height: 100%; width: 0%; transition: width 0.15s ease; }
+.bar-fill.top { background: #22c55e; }
+.status { font-size: 0.85rem; color: #94a3b8; margin-top: 10px; min-height: 1.2em; }
+.preview-wrap {
+  display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px;
+}
+/* Miniatura de 16×16 ampliada a 88 px; "pixelated" muestra los píxeles sin difuminar. */
+#preview {
+  image-rendering: pixelated; flex-shrink: 0;
+  border: 1px solid #475569; width: 88px; height: 88px; background: #000;
+}
+.vis-header {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px;
+}
+/* Visualización interna: esquema de la red a la izquierda y filtro de una neurona a la derecha. */
+.vis-grid {
+  display: grid; grid-template-columns: 1fr 200px; gap: 16px;
+  align-items: start; margin-top: 14px;
+}
+#netVis {
+  width: 100%; height: 440px;
+  background: #0f172a; border: 1px solid #334155;
+  border-radius: 8px; cursor: pointer; display: block;
+}
+.filter-panel { display: flex; flex-direction: column; align-items: flex-start; }
+#filterCanvas, #effectCanvas {
+  width: 140px; height: 140px; image-rendering: pixelated;
+  border: 1px solid #475569; border-radius: 6px; background: #000; display: block;
+}
+/* Los dos mapas de la neurona: apilados, o en fila en pantallas pequeñas. */
+.maps { display: flex; flex-direction: column; gap: 10px; }
+.maps figure { margin: 0; }
+.maps figcaption { font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
+/* Resumen bajo el esquema: título y dos columnas (lo que suma y lo que resta). */
+#netExplain { font-size: 0.88rem; margin-top: 12px; min-height: 126px; }
+.ex-title { font-weight: 600; margin-bottom: 8px; }
+.ex-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.ex-head { font-weight: 600; margin-bottom: 4px; }
+/* Cada fila: nombre | barra | puntos. */
+.ex-row { display: grid; grid-template-columns: 76px 1fr 36px; align-items: center; gap: 8px; line-height: 1.7; }
+.ex-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.ex-bar { height: 6px; border-radius: 3px; background: currentColor; }
+.ex-none { color: #94a3b8; }
+.legend { font-size: 0.8rem; color: #94a3b8; margin-top: 8px; line-height: 1.35; }
+select {
+  background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+  border-radius: 6px; padding: 8px 10px; font-size: 0.9rem; min-height: 38px;
+}
+
+/* Título de la página con el botón de ayuda a la derecha. */
+.title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+/* Enlace a la ayuda, con aspecto de botón redondo. */
+#btnHelp {
+  flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center;
+  background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 50%;
+  font-size: 1.1rem; font-weight: 700; text-decoration: none;
+}
+#btnHelp:hover { background: #475569; }
+/* Pie con la versión y la fecha de la última actualización. */
+footer { margin-top: 18px; text-align: center; font-size: 0.8rem; color: #94a3b8; }
+/* Adaptación a pantallas pequeñas. */
+@media (max-width: 820px) {
+  .vis-grid { grid-template-columns: 1fr; }
+  .filter-panel { align-items: center; text-align: center; }
+  .maps { flex-direction: row; }
+}
+@media (max-width: 720px) {
+  .grid { grid-template-columns: 1fr; gap: 14px; }
+  .train-digits { grid-template-columns: repeat(5, 1fr); }
+  .train-digits button { padding: 10px 4px; font-size: 0.85rem; }
+}
+@media (max-width: 380px) {
+  .train-digits { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ---- Navegación ---- */
+.title-links { display: flex; align-items: center; gap: 12px; flex-shrink: 0; font-size: 0.9rem; }
+a { color: #7dd3fc; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+
+/* ---- Portada ---- */
+.portada { max-width: 1000px; }
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; margin-top: 20px; }
+.tarjeta { background: #1e293b; border: 1px solid #334155; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.tarjeta img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; display: block; border-bottom: 1px solid #334155; }
+.tarjeta div { padding: 14px 16px 16px; display: flex; flex-direction: column; flex: 1; }
+.tarjeta h2 { font-size: 1.15rem; margin: 0 0 6px; }
+.tarjeta p { color: #a3b1c6; font-size: 0.92rem; line-height: 1.5; margin: 0 0 12px; }
+.tarjeta .capas { color: #cbd5e1; font-variant-numeric: tabular-nums; margin-top: auto; }
+.tarjeta .enlaces { display: flex; gap: 16px; align-items: center; margin: 0; }
+.tarjeta .abrir { background: #2563eb; color: #fff; padding: 9px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+.tarjeta .abrir:hover { background: #1d4ed8; }
+
+/* ---- Ejemplos de texto, dibujos, fotos y generador ---- */
+button:disabled, input:disabled { opacity: 0.55; cursor: default; }
+input[type="text"] {
+  width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+  border-radius: 8px; padding: 10px 12px; font-size: 1rem; min-height: 42px;
+}
+.etiqueta { display: block; font-size: 0.9rem; margin-bottom: 6px; }
+.nota { font-size: 0.82rem; color: #94a3b8; line-height: 1.45; margin: 10px 0 0; }
+/* Barras con nombres largos (palabras, animales). */
+.bar-row.ancha { grid-template-columns: 92px 1fr 44px; width: 100%; }
+button.bar-row { background: none; border: 0; padding: 2px 0; min-height: 0; text-align: left; margin-bottom: 4px; }
+button.bar-row:hover { background: #334155; }
+.fichas { display: flex; gap: 6px; flex-wrap: wrap; }
+.ficha { background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 5px 9px; font-size: 0.86rem; }
+.ficha.nueva { border-color: #f87171; color: #fca5a5; }
+.ficha.vacia { color: #94a3b8; }
+.botones-clase { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+/* Lista de pesos con nombre: palabra | barra | valor. */
+.pesos { width: 100%; font-size: 0.82rem; }
+.pesos .ex-row { grid-template-columns: 74px 1fr 34px; gap: 6px; }
+.pesos h3 { font-size: 0.8rem; font-weight: 400; color: #cbd5e1; margin: 10px 0 2px; }
+#esquema { width: 100%; height: 440px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; cursor: pointer; display: block; }
+#resumen { font-size: 0.88rem; margin-top: 12px; min-height: 126px; }
+#resumen .ex-row { grid-template-columns: 92px 1fr 36px; }
+.mapa { width: 140px; height: 140px; image-rendering: pixelated; border: 1px solid #475569; border-radius: 6px; background: #000; display: block; }
+.fotos-muestra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+.fotos-muestra button { padding: 0; overflow: hidden; }
+.fotos-muestra img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+/* Pizarra y miniatura. touch-action:none evita que la página se mueva al dibujar con el dedo. */
+.pizarra {
+  width: 100%; max-width: 264px; aspect-ratio: 1; height: auto; background: #000; border: 2px solid #475569;
+  border-radius: 8px; cursor: crosshair; touch-action: none; display: block; margin: 0 auto;
+}
+.mini { image-rendering: pixelated; flex-shrink: 0; border: 1px solid #475569; width: 88px; height: 88px; background: #000; }
+button.ficha { min-height: 0; color: #a3b1c6; }
+button.ficha[aria-pressed="true"] { background: #2563eb; border-color: #3b82f6; color: #fff; }
+/* Mapas internos de MobileNet. */
+.tira { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 6px; }
+.tira canvas { width: 100%; image-rendering: pixelated; border-radius: 4px; background: #000; }
+@media (max-width: 720px) { .tira { grid-template-columns: repeat(4, 1fr); } }

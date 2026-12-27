@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red neuronal en JS — ¿Gato, perro o cara?</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>¿Gato, perro o cara? Con dibujos</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <!-- Se abre en otra pestaña para no perder lo aprendido. -->
+      <a id="btnHelp" href="ayuda-dibujos.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Dibuja una cabeza de gato, de perro o una cara humana, de frente. Se reduce a <strong>24×24</strong> (576 entradas) y pasa por
+    <strong>dos capas ocultas</strong>: <strong>576 → 32 → 16 → 3</strong>.
+  </p>
+
+  <main>
+  <div class="grid">
+    <!-- Panel izquierdo: la entrada -->
+    <div class="card">
+      <canvas id="pizarra" width="264" height="264" class="pizarra"></canvas>
+      <div class="row stretch">
+        <button class="primary" id="btnPredecir">Predecir</button>
+        <button class="danger" id="btnBorrar">Borrar</button>
+        <button id="btnEjemplo">Ver un ejemplo</button>
+      </div>
+      <div class="preview-wrap">
+        <canvas id="mini" width="24" height="24" class="mini"></canvas>
+        <span style="font-size:0.8rem; color:#94a3b8;">Entrada real centrada<br/>(24×24 = 576 valores)</span>
+      </div>
+    </div>
+
+    <!-- Panel derecho: respuesta y entrenamiento -->
+    <div class="card">
+      <div>Predicción:</div>
+      <div class="pred-big" id="prediccion">—</div>
+      <div id="barras"></div>
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+      <div style="font-size:0.9rem;"><strong>1. Entrenamiento rápido:</strong> crea 450 dibujos y los estudia.</div>
+      <div class="row stretch" style="margin-top:6px;">
+        <button class="primary" id="btnBase">Cargar dibujos base y entrenar</button>
+        <button id="btnReiniciar">Reiniciar red</button>
+      </div>
+      <div style="font-size:0.9rem; margin-top:14px;"><strong>2. Enseñar tus dibujos:</strong> dibuja y di qué es.</div>
+      <div class="botones-clase" id="botonesClase"></div>
+      <div class="status" id="estado" role="status">Red sin entrenar todavía.</div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de la red en tiempo real (2 capas ocultas)</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona
+      </span>
+    </div>
+    <div class="vis-grid">
+      <div>
+        <canvas id="esquema"></canvas>
+        <div id="resumen"></div>
+      </div>
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neurona" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neurona"></select>
+        </div>
+        <div class="maps">
+          <figure><figcaption id="tituloFiltro">Su filtro</figcaption><canvas id="filtro" class="mapa"></canvas></figure>
+          <figure><figcaption id="tituloEfecto">Efecto de tu dibujo</figcaption><canvas id="efecto" class="mapa"></canvas></figure>
+        </div>
+        <div class="legend" id="datosNeurona"></div>
+      </div>
+    </div>
+  </div>
+  </main>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+  <script src="animales.js"></script>
+  <script src="comun.js"></script>
+<script>
+/* ============================================================================
+ * 1. LA RED: 576 -> 32 -> 16 -> 3
+ * ============================================================================ */
+
+// CLASES: las tres respuestas posibles.
+const CLASES = ["gato", "perro", "cara"];
+// LADO: la red ve el dibujo como una imagen de LADO × LADO píxeles.
+const LADO = 24;
+
+/**
+ * Crea una red sin entrenar, con DOS capas ocultas: la segunda no mira el
+ * dibujo, sino las respuestas de la primera.
+ * @returns {RedCapas}
+ */
+function crearRed() {
+  return new RedCapas([LADO * LADO, 32, 16, CLASES.length], { tasa: 0.08 });
+}
+// red: la red actual. ejemplos: { entradas, objetivo, base }; base = false si es tuyo.
+let red = crearRed();
+let ejemplos = [];
+
+/* ============================================================================
+ * 2. PIZARRA Y CONVERSIÓN A 24×24
+ * ============================================================================ */
+
+// pizarra: donde dibuja el usuario. mini: la imagen que recibe la red.
+const pizarra = $("pizarra"), mini = $("mini");
+const ctx = pizarra.getContext("2d", { willReadFrequently: true });
+const ctxMini = mini.getContext("2d", { willReadFrequently: true });
+ctx.lineWidth = 9;
+ctx.lineCap = ctx.lineJoin = "round";
+ctx.strokeStyle = "#fff";
+
+/**
+ * Recorta el dibujo, lo centra y lo reduce a 24×24, para que dé igual su tamaño
+ * y su posición. Es la misma idea que en el ejemplo de los números.
+ *
+ * @param {CanvasRenderingContext2D} c Contexto del lienzo de 264×264.
+ * @returns {number[]|null} 576 valores de 0 a 1, o null si está vacío.
+ */
+function convertir(c) {
+  const n = c.canvas.width;
+  const datos = c.getImageData(0, 0, n, n).data;
+  // Límites de lo dibujado.
+  let x1 = n, y1 = n, x2 = -1, y2 = -1;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (datos[(y * n + x) * 4] > 25) {
+      x1 = Math.min(x1, x); x2 = Math.max(x2, x);
+      y1 = Math.min(y1, y); y2 = Math.max(y2, y);
+    }
+  }
+  ctxMini.fillStyle = "#000";
+  ctxMini.fillRect(0, 0, LADO, LADO);
+  if (x2 < 0) return null;
+
+  // escala: la mayor que cabe dejando 1 píxel de margen, sin deformar.
+  const ancho = x2 - x1 + 1, alto = y2 - y1 + 1;
+  const escala = (LADO - 2) / Math.max(ancho, alto);
+  ctxMini.imageSmoothingQuality = "high";
+  ctxMini.drawImage(c.canvas, x1, y1, ancho, alto,
+    (LADO - ancho * escala) / 2, (LADO - alto * escala) / 2, ancho * escala, alto * escala);
+  const salida = ctxMini.getImageData(0, 0, LADO, LADO).data;
+  // El brillo se refuerza (×1.6, hasta 1) porque al reducir los trazos finos se apagan.
+  return Array.from({ length: LADO * LADO }, (_, i) => Math.min(1, salida[i * 4] / 255 * 1.6));
+}
+
+/** Borra la pizarra. */
+function borrar() {
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, pizarra.width, pizarra.height);
+}
+
+// dibujando: true mientras se mantiene pulsado.
+let dibujando = false;
+
+/**
+ * Prolonga el trazo hasta la posición del ratón o del dedo.
+ * @param {PointerEvent} e
+ */
+function trazar(e) {
+  if (!dibujando) return;
+  const r = pizarra.getBoundingClientRect();
+  ctx.lineTo((e.clientX - r.left) * pizarra.width / r.width, (e.clientY - r.top) * pizarra.height / r.height);
+  ctx.stroke();
+  pedirPrediccion();
+}
+pizarra.onpointerdown = (e) => {
+  pizarra.setPointerCapture(e.pointerId);
+  dibujando = true;
+  ctx.beginPath();
+  trazar(e);
+  // Un segundo punto en el mismo sitio, para que un toque sin mover deje marca.
+  trazar(e);
+};
+pizarra.onpointermove = trazar;
+pizarra.onpointerup = pizarra.onpointercancel = () => { dibujando = false; };
+
+/* ============================================================================
+ * 3. EJEMPLOS BASE
+ * ============================================================================ */
+
+// POR_CLASE: ejemplos base de cada clase.
+const POR_CLASE = 150;
+
+/**
+ * Crea los ejemplos: cabezas con medidas al azar, giradas y con distinto trazo.
+ * Conserva los dibujos que haya enseñado el usuario.
+ */
+function crearEjemplosBase() {
+  ejemplos = ejemplos.filter(e => !e.base);
+  // lienzo: canvas auxiliar que no se ve en la página.
+  const lienzo = document.createElement("canvas");
+  lienzo.width = lienzo.height = 264;
+  const c = lienzo.getContext("2d", { willReadFrequently: true });
+  CLASES.forEach((clase, n) => {
+    for (let k = 0; k < POR_CLASE; k++) {
+      c.fillStyle = "#000";
+      c.fillRect(0, 0, 264, 264);
+      c.save();
+      c.translate(132, 132);
+      c.rotate(alAzar(-0.18, 0.18));
+      c.transform(1, 0, alAzar(-0.12, 0.12), 1, 0, 0);
+      c.scale(0.8, 0.8);
+      c.translate(-132, -132);
+      dibujarCabeza(c, clase, {
+        ancho: alAzar(0.75, 1.3), orejas: alAzar(0.6, 1.5), ojos: alAzar(0.75, 1.25), boca: alAzar(-1, 1),
+        dormido: Math.random() < 0.2, gafas: Math.random() < 0.1, bigotes: Math.random() < 0.8
+      }, alAzar(7, 14));
+      c.restore();
+      ejemplos.push({ entradas: convertir(c), objetivo: unoEn(n, CLASES.length), base: true });
+    }
+  });
+  // La miniatura se ha usado para convertir: se restaura con el dibujo del usuario.
+  convertir(ctx);
+}
+
+/**
+ * Entrena con todos los ejemplos y muestra el avance.
+ * @param {number} epocas
+ * @param {string} mensaje
+ */
+async function estudiar(epocas, mensaje) {
+  ocupado(true);
+  await entrenar(red, ejemplos, epocas, e => {
+    $("estado").textContent = `Entrenando: repaso ${e} de ${epocas}...`;
+    predecir();
+  });
+  $("estado").textContent = mensaje;
+  ocupado(false);
+  predecir();
+}
+
+/* ============================================================================
+ * 4. PREDICCIÓN E INTERFAZ
+ * ============================================================================ */
+
+// entradas: los 576 valores del dibujo actual, o null si no hay dibujo.
+let entradas = null;
+
+/**
+ * Convierte el dibujo, predice y actualiza toda la página.
+ * @returns {boolean} false si la pizarra está vacía.
+ */
+function predecir() {
+  entradas = convertir(ctx);
+  const capas = entradas ? red.forward(entradas) : null;
+  const probs = capas ? capas.at(-1) : CLASES.map(() => 0);
+  const mejor = probs.indexOf(Math.max(...probs));
+  $("prediccion").textContent = capas ? `${CLASES[mejor]} (${Math.round(probs[mejor] * 100)}%)` : "—";
+  pintarBarras($("barras"), CLASES.map((nombre, i) => ({ nombre, p: probs[i] })));
+  esquema.mostrar(capas);
+  mostrarNeurona(esquema.elegida.capa, esquema.elegida.i);
+  return !!capas;
+}
+
+// pendiente: evita calcular más de una predicción por refresco de pantalla.
+let pendiente = false;
+/** Pide una predicción para el próximo refresco. */
+function pedirPrediccion() {
+  if (pendiente) return;
+  pendiente = true;
+  requestAnimationFrame(() => { pendiente = false; predecir(); });
+}
+
+/**
+ * Peso de cada píxel para una neurona. En la capa 1 son sus propios pesos. En la
+ * capa 2 se mezclan los filtros de la capa 1 según cuánto le importa cada uno:
+ * es una aproximación, porque ignora la sigmoide que hay entre ambas.
+ *
+ * @param {number} capa
+ * @param {number} i
+ * @returns {number[]} 576 valores.
+ */
+function filtroDe(capa, i) {
+  if (capa === 1) return red.pesos[0][i];
+  return Array.from({ length: LADO * LADO }, (_, pixel) =>
+    red.pesos[1][i].reduce((suma, peso, k) => suma + peso * red.pesos[0][k][pixel], 0));
+}
+
+/**
+ * Muestra los mapas y los datos de una neurona oculta.
+ * @param {number} capa
+ * @param {number} i
+ */
+function mostrarNeurona(capa, i) {
+  $("neurona").value = `${capa}-${i}`;
+  const filtro = filtroDe(capa, i);
+  $("tituloFiltro").textContent = capa === 1 ? "Su filtro" : "Filtros que combina";
+  pintarConSigno($("filtro"), filtro);
+  pintarConSigno($("efecto"), filtro.map((p, k) => (entradas ? p * entradas[k] : 0)));
+  const act = esquema.capas ? ` · activación: ${Math.round(esquema.capas[capa][i] * 100)}%` : "";
+  $("datosNeurona").textContent = `Capa ${capa} #${i}${act} · sesgo: ${red.sesgos[capa - 1][i].toFixed(2)}`;
+}
+
+// esquema: dibujo de la red con sus dos capas ocultas.
+const esquema = new Esquema({
+  canvas: $("esquema"), resumen: $("resumen"), red: () => red,
+  entrada: {
+    titulo: "Entrada",
+    pintar: (c, x, y, lado) => { c.imageSmoothingEnabled = false; c.drawImage(mini, x, y, lado, lado); }
+  },
+  salida: { titulo: "Salida", lista: () => CLASES.map((_, i) => i) },
+  nombreSalida: i => CLASES[i],
+  alElegir: mostrarNeurona,
+  vacio: "Dibuja una cabeza de gato, de perro o una cara para ver qué neuronas deciden."
+});
+prepararSelector($("neurona"), esquema);
+
+$("btnPredecir").onclick = () => { if (!predecir()) $("estado").textContent = "Dibuja algo primero en la pizarra."; };
+$("btnBorrar").onclick = () => { borrar(); esquema.foco = null; predecir(); };
+// "Ver un ejemplo": dibuja en la pizarra una cabeza al azar.
+$("btnEjemplo").onclick = () => {
+  borrar();
+  dibujarCabeza(ctx, CLASES[Math.floor(Math.random() * 3)], {
+    ancho: alAzar(0.85, 1.15), orejas: alAzar(0.8, 1.3), boca: alAzar(-1, 1)
+  }, 9);
+  ctx.lineWidth = 9;
+  esquema.foco = null;
+  predecir();
+};
+$("btnBase").onclick = () => {
+  crearEjemplosBase();
+  estudiar(25, `¡Listo! Red entrenada con ${ejemplos.length} dibujos.`);
+};
+// Un botón por clase, para enseñar qué es el dibujo actual.
+CLASES.forEach((clase, n) => {
+  const boton = document.createElement("button");
+  boton.textContent = `Es ${n === 2 ? "una" : "un"} ${clase}`;
+  boton.onclick = () => {
+    if (!entradas) { $("estado").textContent = "Dibuja algo primero en la pizarra."; return; }
+    ejemplos.push({ entradas, objetivo: unoEn(n, CLASES.length), base: false });
+    estudiar(12, `¡Aprendido! Añadido "${clase}". Dibujos: ${ejemplos.length}.`);
+  };
+  $("botonesClase").appendChild(boton);
+});
+$("btnReiniciar").onclick = () => {
+  red = crearRed();
+  ejemplos = [];
+  borrar();
+  esquema.foco = null;
+  $("estado").textContent = "Red reiniciada desde cero.";
+  predecir();
+};
+
+borrar();
+predecir();
+</script>
+</body>
+</html>

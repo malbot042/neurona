@@ -1,35 +1,34 @@
-# Red Neuronal en JavaScript
+# Redes neuronales en JavaScript, por dentro
 
-Red neuronal sencilla que reconoce números del 0 al 9 dibujados a mano. Está
-escrita desde cero, sin librerías, con toda la aplicación en un único archivo HTML y el código
-comentado paso a paso. Es un proyecto de pruebas, pensado para aprender.
+Cinco redes neuronales pequeñas que se entrenan en el navegador y enseñan sus
+capas mientras funcionan. El código está comentado paso a paso y cada ejemplo
+tiene un tutorial con capturas. Es un proyecto de pruebas, pensado para aprender.
 
-## Cómo usarla
+**Ábrelo en https://malbot042.github.io/neurona/**, sin instalar nada.
 
-Ábrela en **https://malbot042.github.io/neurona/**, sin instalar nada.
+| Ejemplo | Qué hace | Red |
+|---|---|---|
+| Números | Reconoce una cifra dibujada a mano | 256 → 32 → 10 |
+| Texto | Propone la palabra siguiente de una frase | 402 → 32 → 134 |
+| Dibujos | Distingue cabezas de gato, de perro y caras | 576 → 32 → 16 → 3 |
+| Fotos | Hace lo mismo con fotos, apoyándose en MobileNet | 256 → 32 → 3 |
+| Escribe y dibuja | Dibuja un gato o un perro a partir de un texto | 12 → 48 → 1600 |
 
-También funciona sin conexión: descarga el repositorio y abre `index.html` en el
-navegador.
+## Cómo usarlo
+
+1. Elige un ejemplo en la portada. Si empiezas de cero, el de los números.
+2. Pulsa el botón azul de entrenar. Hasta entonces, la red responde al azar.
+3. Escribe, dibuja o elige una foto, y toca las neuronas para ver qué hacen.
+4. El botón **?** abre el tutorial de ese ejemplo.
+
+También funciona descargado: abre `index.html` en el navegador. El ejemplo de las
+fotos necesita conexión, porque descarga una red ya entrenada.
 
 ```bash
 git clone https://github.com/malbot042/neurona.git
 ```
 
-1. Pulsa **Cargar ejemplos base y entrenar**. Hasta entonces, la red responde al azar.
-2. Dibuja un número en la pizarra. La predicción cambia mientras dibujas.
-3. Si se equivoca, pulsa el botón del dígito correcto: aprenderá de tu dibujo.
-
-El botón **?** abre [la ayuda](https://malbot042.github.io/neurona/ayuda.html), un
-tutorial con capturas que explica todo lo que se ve y recorre el código paso a paso.
-
-## Qué muestra
-
-- La probabilidad de cada dígito.
-- El esquema de la red, con las neuronas activas y cuánto suma o resta cada
-  conexión al resultado. Se puede tocar un dígito o una neurona para analizarlos.
-- Los píxeles que activan o frenan a cada neurona oculta.
-
-## Cómo funciona
+## El ejemplo de los números
 
 ```
 dibujo → recorte y centrado → 16×16 píxeles → 32 neuronas ocultas → 10 salidas
@@ -47,16 +46,23 @@ dibujo → recorte y centrado → 16×16 píxeles → 32 neuronas ocultas → 10
 Los ejemplos base se generan en el momento: son dígitos escritos con varias
 tipografías y deformados al azar (giro, inclinación, anchura y grosor).
 
-Para experimentar, cambia en `index.html` las constantes `HIDDEN_SIZE`
+Para experimentar, cambia en `numeros.html` las constantes `HIDDEN_SIZE`
 (neuronas ocultas) o `VARIANTS` (cantidad de ejemplos base).
 
 ## Limitaciones
 
-- Siempre elige un dígito, aunque dibujes otra cosa.
-- Solo reconoce un dígito cada vez.
+- Las redes siempre eligen una respuesta, aunque la entrada no tenga sentido.
 - Lo aprendido se pierde al recargar la página.
-- La página se bloquea unos instantes mientras entrena.
+- Son demostraciones: han estudiado muy pocos ejemplos y se equivocan.
 
 ## Privacidad
 
-Todo ocurre en el navegador: los dibujos no se envían a ningún sitio.
+Lo que escribes, dibujas o subes no sale del navegador. El ejemplo de las fotos
+descarga TensorFlow.js y MobileNet, y los tutoriales, highlight.js, pero no
+envían tus datos.
+
+## Créditos
+
+- Fotos de gatos y perros: [Oxford-IIIT Pet Dataset](https://www.robots.ox.ac.uk/~vgg/data/pets/), CC BY-SA 4.0.
+- Retratos: NASA y Wikimedia Commons, dominio público.
+- MobileNet v1 y TensorFlow.js, de Google, con licencia Apache 2.0.

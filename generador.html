@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red neuronal en JS — Escribe y dibuja</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>Escribe y la red dibuja</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <!-- Se abre en otra pestaña para no perder lo aprendido. -->
+      <a id="btnHelp" href="ayuda-generador.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Describe un gato o un perro y la red lo dibuja. Funciona al revés que las demás: entran unas pocas palabras y salen
+    <strong>1600 píxeles</strong> (<strong>12 → 48 → 1600</strong>).
+  </p>
+
+  <main>
+  <div class="grid">
+    <!-- Panel izquierdo: la entrada -->
+    <div class="card">
+      <canvas id="dibujo" width="40" height="40" class="pizarra" style="cursor:default; image-rendering:pixelated;"></canvas>
+      <p class="nota" style="text-align:center;">Lo que ha pintado la red (40×40 píxeles)</p>
+    </div>
+
+    <!-- Panel derecho: respuesta y entrenamiento -->
+    <div class="card">
+      <form id="formDibujar">
+        <label class="etiqueta" for="texto">Describe el dibujo</label>
+        <input type="text" id="texto" autocomplete="off" value="un gato feliz con gafas" />
+        <div class="row stretch">
+          <button class="primary">Dibujar otro parecido</button>
+        </div>
+      </form>
+      <p class="nota" id="aviso"></p>
+      <p class="nota" style="margin-top:14px;">Lo que entiende. Pulsa para añadir o quitar:</p>
+      <div class="fichas" id="entendido" style="margin-top:6px;"></div>
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+      <div style="font-size:0.9rem;"><strong>Entrenamiento:</strong> estudia 500 dibujos con su descripción. Mira cómo mejora mientras aprende.</div>
+      <div class="row stretch" style="margin-top:6px;">
+        <button class="primary" id="btnEntrenar">Crear ejemplos y entrenar</button>
+        <button id="btnReiniciar">Reiniciar red</button>
+      </div>
+      <div class="status" id="estado" role="status">Red sin entrenar todavía.</div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de la red en tiempo real</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona
+      </span>
+    </div>
+    <div class="vis-grid">
+      <div>
+        <canvas id="esquema"></canvas>
+        <div id="resumen"></div>
+      </div>
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neurona" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neurona"></select>
+        </div>
+        <div class="maps">
+          <figure><figcaption id="tituloFiltro">Su pincel</figcaption><canvas id="filtro" class="mapa"></canvas></figure>
+          <figure><figcaption id="tituloEfecto">Lo que aporta ahora</figcaption><canvas id="efecto" class="mapa"></canvas></figure>
+        </div>
+        <div class="legend" id="datosNeurona"></div>
+      </div>
+    </div>
+  </div>
+  </main>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+  <script src="animales.js"></script>
+  <script src="comun.js"></script>
+<script>
+/* ============================================================================
+ * 1. DE TU TEXTO A NÚMEROS
+ * ============================================================================ */
+
+// CONCEPTOS: lo que la red entiende, con las palabras que lo expresan.
+const CONCEPTOS = [
+  { nombre: "gato", palabras: ["gato", "gata", "gatito", "gatita", "minino"] },
+  { nombre: "perro", palabras: ["perro", "perra", "perrito", "perrita", "cachorro"] },
+  { nombre: "feliz", palabras: ["feliz", "contento", "contenta", "alegre", "sonriente"] },
+  { nombre: "triste", palabras: ["triste", "enfadado", "enfadada", "serio", "seria"] },
+  { nombre: "dormido", palabras: ["dormido", "dormida", "durmiendo", "duerme", "cansado", "cansada"] },
+  { nombre: "gafas", palabras: ["gafas", "lentes", "anteojos"] },
+  { nombre: "sombrero", palabras: ["sombrero", "chistera", "gorro"] },
+  { nombre: "gordo", palabras: ["gordo", "gorda", "gordito", "gordita", "ancho", "ancha"] },
+  { nombre: "delgado", palabras: ["delgado", "delgada", "flaco", "flaca"] },
+  { nombre: "orejón", palabras: ["orejon", "orejona", "orejotas", "orejas"] }
+];
+// AZARES: entradas que no dependen del texto. Hacen que cada dibujo sea distinto.
+const AZARES = ["azar 1", "azar 2"];
+// ENTRADAS: nombre de todas las entradas de la red, en orden.
+const ENTRADAS = [...CONCEPTOS.map(c => c.nombre), ...AZARES];
+// posicion: número de entrada de cada concepto.
+const posicion = Object.fromEntries(ENTRADAS.map((n, i) => [n, i]));
+
+/**
+ * Busca en el texto los conceptos conocidos.
+ *
+ * @param {string} texto
+ * @returns {{entradas: number[], ignoradas: string[]}} entradas = 1 en cada
+ *   concepto que aparece; ignoradas = palabras que la red no entiende.
+ */
+function leerTexto(texto) {
+  const entradas = new Array(ENTRADAS.length).fill(0);
+  const ignoradas = [];
+  // Se quitan las tildes para que "orejón" y "orejon" valgan igual.
+  const palabras = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z]+/g) || [];
+  for (const palabra of palabras) {
+    const n = CONCEPTOS.findIndex(c => c.palabras.includes(palabra));
+    if (n >= 0) entradas[n] = 1;
+    // Las palabras muy cortas ("un", "con") no se comentan.
+    else if (palabra.length > 3) ignoradas.push(palabra);
+  }
+  return { entradas, ignoradas };
+}
+
+/* ============================================================================
+ * 2. LA RED: 12 -> 48 -> 1600
+ * ============================================================================ */
+
+// LADO: la red pinta un dibujo de LADO × LADO píxeles.
+const LADO = 40;
+
+/**
+ * Crea una red sin entrenar. Funciona al revés que las demás: pocas entradas
+ * (las palabras) y muchas salidas (una por píxel).
+ * @returns {RedCapas}
+ */
+function crearRed() {
+  return new RedCapas([ENTRADAS.length, 48, LADO * LADO], { tasa: 0.05, salida: "sigmoide" });
+}
+let red = crearRed();
+
+// EJEMPLOS y EPOCAS: tamaño del entrenamiento.
+const EJEMPLOS = 500;
+const EPOCAS = 16;
+
+/**
+ * Crea parejas de descripción y dibujo. Combina los conceptos al azar, así que
+ * algunas combinaciones no aparecen y la red tiene que deducirlas.
+ * @returns {{entradas: number[], objetivo: number[]}[]}
+ */
+function crearEjemplos() {
+  // grande: canvas donde se dibuja. chico: el mismo dibujo, a 40×40.
+  const grande = document.createElement("canvas"), chico = document.createElement("canvas");
+  grande.width = grande.height = 264;
+  chico.width = chico.height = LADO;
+  const g = grande.getContext("2d");
+  const p = chico.getContext("2d", { willReadFrequently: true });
+  p.imageSmoothingQuality = "high";
+
+  return Array.from({ length: EJEMPLOS }, () => {
+    const e = new Array(ENTRADAS.length).fill(0);
+    // poner: activa un concepto con la probabilidad indicada.
+    const poner = (nombre, probabilidad) => { if (Math.random() < probabilidad) e[posicion[nombre]] = 1; };
+    // si: true si el concepto está activo.
+    const si = nombre => e[posicion[nombre]] === 1;
+    e[posicion[Math.random() < 0.5 ? "gato" : "perro"]] = 1;
+    poner(Math.random() < 0.5 ? "feliz" : "triste", 0.7);
+    poner(Math.random() < 0.5 ? "gordo" : "delgado", 0.5);
+    poner("dormido", 0.3);
+    poner("gafas", 0.3);
+    poner("sombrero", 0.3);
+    poner("orejón", 0.3);
+    AZARES.forEach(a => { e[posicion[a]] = alAzar(-1, 1); });
+
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, 264, 264);
+    dibujarCabeza(g, si("gato") ? "gato" : "perro", {
+      ancho: 1 + (si("gordo") ? 0.22 : 0) - (si("delgado") ? 0.22 : 0) + 0.05 * e[posicion["azar 1"]],
+      orejas: (si("orejón") ? 1.5 : 1) + 0.15 * e[posicion["azar 2"]],
+      ojos: 1 + 0.12 * e[posicion["azar 2"]],
+      boca: si("feliz") ? 1 : si("triste") ? -1 : 0.1,
+      dormido: si("dormido"), gafas: si("gafas"), sombrero: si("sombrero")
+    }, 9);
+    p.drawImage(grande, 0, 0, LADO, LADO);
+    const datos = p.getImageData(0, 0, LADO, LADO).data;
+    return { entradas: e, objetivo: Array.from({ length: LADO * LADO }, (_, i) => datos[i * 4] / 255) };
+  });
+}
+
+/* ============================================================================
+ * 3. DIBUJAR
+ * ============================================================================ */
+
+// azares: valores al azar del dibujo actual; se cambian con "Otro parecido".
+let azares = [0, 0];
+
+/**
+ * Lee el texto, lo pasa por la red y pinta el resultado.
+ */
+function dibujar() {
+  const { entradas, ignoradas } = leerTexto($("texto").value);
+  // Sin animal no se dibuja nada.
+  const hayAnimal = entradas[posicion.gato] || entradas[posicion.perro];
+  AZARES.forEach((a, k) => { entradas[posicion[a]] = azares[k]; });
+  const capas = hayAnimal ? red.forward(entradas) : null;
+
+  pintarGris($("dibujo"), capas ? capas.at(-1) : new Array(LADO * LADO).fill(0));
+  $("entendido").replaceChildren(...CONCEPTOS.map((c, n) => {
+    const boton = document.createElement("button");
+    boton.className = "ficha";
+    boton.setAttribute("aria-pressed", entradas[n] === 1);
+    boton.textContent = c.nombre;
+    boton.onclick = () => alternar(n);
+    return boton;
+  }));
+  $("aviso").textContent = !hayAnimal ? "Escribe «gato» o «perro» para que dibuje algo."
+    : ignoradas.length ? `No entiende: ${ignoradas.join(", ")}.` : "Ha entendido todo el texto.";
+  esquema.mostrar(capas);
+  mostrarNeurona(esquema.elegida.capa, esquema.elegida.i);
+}
+
+/**
+ * Añade o quita un concepto del texto al pulsar su ficha.
+ * @param {number} n Posición en CONCEPTOS.
+ */
+function alternar(n) {
+  const { entradas } = leerTexto($("texto").value);
+  if (entradas[n]) {
+    $("texto").value = $("texto").value.split(/\s+/).filter(p => !leerTexto(p).entradas[n]).join(" ");
+  } else {
+    $("texto").value = `${$("texto").value.trim()} ${CONCEPTOS[n].nombre}`.trim();
+  }
+  dibujar();
+}
+
+/**
+ * Muestra qué pinta una neurona oculta: sus pesos hacia cada píxel.
+ * @param {number} capa
+ * @param {number} i
+ */
+function mostrarNeurona(capa, i) {
+  $("neurona").value = `${capa}-${i}`;
+  // En esta red interesan los pesos de salida: el "pincel" de la neurona.
+  const pincel = red.pesos[1].map(pesos => pesos[i]);
+  const act = esquema.capas ? esquema.capas[1][i] : 0;
+  pintarConSigno($("filtro"), pincel);
+  pintarGris($("efecto"), pincel.map(p => Math.max(0, Math.min(1, p * act / 3))));
+  $("datosNeurona").textContent = `Oculta #${i} · activación: ${Math.round(act * 100)}% · sesgo: ${red.sesgos[0][i].toFixed(2)}`;
+}
+
+/* ============================================================================
+ * 4. INTERFAZ
+ * ============================================================================ */
+
+// esquema: a la izquierda las palabras; a la derecha, el dibujo.
+const esquema = new Esquema({
+  canvas: $("esquema"), resumen: $("resumen"), red: () => red,
+  entrada: { titulo: "Tu texto", lista: () => ENTRADAS.map((nombre, i) => ({ i, nombre })) },
+  salida: {
+    titulo: "Dibujo",
+    pintar: (c, x, y, lado) => { c.imageSmoothingEnabled = false; c.drawImage($("dibujo"), x, y, lado, lado); },
+    explicacion: "Azul: palabras que la encienden. Rojo: palabras que la apagan. A la derecha, los píxeles que pinta (verde) y los que borra (magenta)."
+  },
+  nombreSalida: i => `Píxel ${i}`,
+  alElegir: mostrarNeurona,
+  vacio: "Toca una neurona oculta para ver qué palabras la encienden y qué parte del dibujo pinta."
+});
+prepararSelector($("neurona"), esquema);
+
+/** Elige valores al azar nuevos. */
+function nuevosAzares() {
+  azares = AZARES.map(() => alAzar(-1, 1));
+}
+
+$("formDibujar").onsubmit = (e) => { e.preventDefault(); nuevosAzares(); dibujar(); };
+$("texto").oninput = dibujar;
+$("btnEntrenar").onclick = async () => {
+  ocupado(true);
+  $("estado").textContent = "Creando los ejemplos...";
+  // La espera deja que se vea el mensaje antes de empezar.
+  await new Promise(seguir => setTimeout(seguir, 20));
+  await entrenar(red, crearEjemplos(), EPOCAS, e => {
+    $("estado").textContent = `Entrenando: repaso ${e} de ${EPOCAS}...`;
+    dibujar();
+    // dibujar() crea fichas nuevas, que también hay que desactivar.
+    ocupado(true);
+  });
+  $("estado").textContent = `¡Listo! Ha estudiado ${EJEMPLOS} dibujos con su descripción.`;
+  ocupado(false);
+  dibujar();
+};
+$("btnReiniciar").onclick = () => {
+  red = crearRed();
+  esquema.foco = null;
+  $("estado").textContent = "Red reiniciada desde cero.";
+  dibujar();
+};
+
+dibujar();
+</script>
+</body>
+</html>

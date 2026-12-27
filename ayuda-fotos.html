@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo reconoce una red gatos, perros y caras en fotos</title>
+  <link rel="stylesheet" href="ayuda.css" />
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="fotos.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
+    <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
+      <li><a href="#problema">1. Por qué no basta con nuestra red</a></li>
+      <li><a href="#mobilenet">2. Lo que ve MobileNet</a></li>
+      <li><a href="#nuestra">3. Lo que aprende nuestra red</a></li>
+      <li><a href="#acierto">4. Cuánto acierta, y una trampa</a></li>
+      <li><a href="#limites">5. Límites y experimentos</a></li>
+      <li><a href="#funciones">Todas las funciones</a></li>
+      <li><a href="#creditos">Origen de las fotos</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo reconoce una red gatos, perros y caras en fotos</h1>
+  <p class="lead">Una foto es mucho más difícil que un dibujo. En lugar de aprender a ver desde cero, nuestra red se apoya en otra que ya sabe. Esa idea se llama transferencia de aprendizaje.</p>
+  <p>Si es tu primera red neuronal, empieza por <a href="ayuda.html">el tutorial de los números</a>: allí se explican con calma los pesos, el sesgo, la sigmoide y el aprendizaje. Aquí se cuenta lo que cambia.</p>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Al abrir la página se descarga MobileNet, de unos 2 MB. Este ejemplo necesita conexión.</li>
+    <li>Pulsa <strong>Cargar fotos base y entrenar</strong>. Tarda un par de segundos.</li>
+    <li>Elige una de las seis fotos de muestra o pulsa <strong>Subir una foto</strong>.</li>
+    <li>Si se equivoca, dile qué es con los botones de abajo.</li>
+  </ol>
+  <figure><img src="capturas/fotos-app.webp" width="996" height="667" alt="La aplicación reconoce la foto de un gato" loading="lazy" /></figure>
+  <p><strong>Tus fotos no salen de tu navegador.</strong> Se descarga el modelo, pero no se envía ninguna imagen.</p>
+</section>
+
+<section id="problema">
+  <h2>1. Por qué no basta con nuestra red</h2>
+  <p>En un dibujo, las orejas son dos trazos blancos sobre negro. En una foto hay luz, sombras, colores, pelo, fondo, y el gato puede estar en cualquier postura. Para aprender eso desde cero harían falta muchos miles de fotos y horas de cálculo.</p>
+  <p>La solución es repartir el trabajo:</p>
+  <div class="scroll"><table>
+    <tr><th></th><th>MobileNet</th><th>Nuestra red</th></tr>
+    <tr><td>Quién la entrenó</td><td>Google, con más de un millón de fotos</td><td>Tú, en esta página</td></tr>
+    <tr><td>Qué hace</td><td>Mira la foto y la resume en 256 números</td><td>Lee el resumen y decide</td></tr>
+    <tr><td>Pesos</td><td>Cerca de medio millón, que no cambian</td><td>8.323, que sí aprenden</td></tr>
+    <tr><td>Capas</td><td>28</td><td>1 oculta: 256 → 32 → 3</td></tr>
+  </table></div>
+  <p>MobileNet no se entrenó para esta pregunta, sino para distinguir 1000 cosas: razas de perro, tazas, camiones... Pero para eso tuvo que aprender a ver bordes, texturas y formas, y eso sirve para cualquier foto.</p>
+</section>
+
+<section id="mobilenet">
+  <h2>2. Lo que ve MobileNet</h2>
+  <figure><img src="capturas/fotos-capas.webp" width="996" height="529" alt="Mapas internos de tres capas de MobileNet para la foto de un gato" loading="lazy" /></figure>
+  <p>Cada cuadrado es un <strong>detector</strong>: un filtro pequeño que recorre toda la foto buscando una sola cosa. Donde la encuentra, el mapa se aclara. Este tipo de red se llama <strong>convolucional</strong>.</p>
+  <ul>
+    <li><strong>Capa inicial:</strong> bordes, luces y colores. Todavía se reconoce la foto.</li>
+    <li><strong>Capa intermedia:</strong> texturas y contornos, como el pelo o los bigotes.</li>
+    <li><strong>Capa profunda:</strong> mapas de solo 14×14 que responden a zonas enteras. Ya no parecen una foto, y no siempre se puede decir qué buscan.</li>
+  </ul>
+  <p>Es la idea de ir <a href="ayuda.html#probar">de lo sencillo a lo complejo</a> capa a capa, vista en una red de verdad.</p>
+  <h3>Cortar la red por el final</h3>
+  <p><code>cargarMobilenet</code> descarga el modelo y descarta su última capa, la que elige entre 1000 objetos. Se queda con lo anterior, un resumen de 256 números:</p>
+  <pre tabindex="0"><code class="language-javascript">async function cargarMobilenet() {
+  const modelo = await tf.loadLayersModel(URL_MODELO);
+  const salidas = [...CAPAS_VISIBLES.map(v =&gt; v.capa), "global_average_pooling2d_1"].map(n =&gt; modelo.getLayer(n).output);
+  mobilenet = tf.model({ inputs: modelo.inputs, outputs: salidas });
+}</code></pre>
+  <p><code>mirarFoto</code> pasa la foto por el modelo y recoge el resumen y los mapas. El cálculo lo hace una librería, TensorFlow.js:</p>
+  <pre tabindex="0"><code class="language-javascript">function mirarFoto(lienzo) {
+  // tidy libera la memoria de los cálculos intermedios.
+  return tf.tidy(() =&gt; {
+    // Los colores pasan de 0..255 a -1..1, que es lo que espera MobileNet.
+    const imagen = tf.browser.fromPixels(lienzo).toFloat().div(127.5).sub(1).expandDims();
+    const salidas = mobilenet.predict(imagen);
+    const rasgos = Array.from(salidas.at(-1).dataSync(), v =&gt; v / 2);
+    const mapas = salidas.slice(0, -1).map(t =&gt; ({ lado: t.shape[1], canales: t.shape[3], datos: t.dataSync() }));
+    return { rasgos, mapas };
+  });
+}</code></pre>
+</section>
+
+<section id="nuestra">
+  <h2>3. Lo que aprende nuestra red</h2>
+  <p>A partir de aquí todo es conocido: 256 entradas, 32 neuronas ocultas y una respuesta con softmax. La red de los números también tenía 256 entradas, pero eran píxeles; ahora son <strong>rasgos</strong>.</p>
+  <p>Las 180 fotos base (60 por clase) ya vienen resumidas en <code>fotos-datos.js</code>, y <code>leerEjemplosBase</code> las recupera. Por eso el entrenamiento es tan rápido: solo se corrigen los 8.323 pesos de nuestra red.</p>
+  <figure><img src="capturas/fotos-red.webp" width="982" height="594" alt="Esquema de nuestra red con la foto de un gato" loading="lazy" />
+    <figcaption>El esquema muestra solo nuestra red. El cuadrito sobre la foto es el resumen, que es lo que recibe de verdad.</figcaption></figure>
+  <p>El <strong>filtro</strong> de cada neurona dice qué rasgos le importan, no qué zonas de la foto. Por eso no se parece a nada: la casilla 40 no es un sitio de la imagen, sino uno de los 256 detectores de MobileNet.</p>
+</section>
+
+<section id="acierto">
+  <h2>4. Cuánto acierta, y una trampa</h2>
+  <p>Al preparar el ejemplo la probamos con 89 fotos que no había estudiado:</p>
+  <div class="scroll"><table>
+    <tr><th>Clase</th><th class=n>Aciertos</th></tr>
+    <tr><td>Gatos</td><td class=n>18 de 19</td></tr>
+    <tr><td>Perros</td><td class=n>38 de 40</td></tr>
+    <tr><td>Caras</td><td class=n>29 de 30</td></tr>
+    <tr><td><strong>Total</strong></td><td class=n><strong>85 de 89 (96 %)</strong></td></tr>
+  </table></div>
+  <h3>Cuidado con lo que aprende</h3>
+  <p>Para las caras usamos retratos oficiales de astronautas, que son de dominio público. Con ellos acertaba todos los demás astronautas, pero solo <strong>10 de 16 retratos pintados</strong>. Todas las fotos se parecían: mismo fondo, mismo traje, misma luz. La red había aprendido, en parte, «retrato de la NASA» en vez de «cara».</p>
+  <p>Al incluir 8 cuadros entre los ejemplos, acertó 7 de los otros 8. No hizo falta cambiar la red, solo darle ejemplos más variados.</p>
+  <figure><img src="capturas/fotos-perla.webp" width="996" height="667" alt="La joven de la perla, reconocida como cara con un 96 %" loading="lazy" />
+    <figcaption>La joven de la perla, que no estaba entre los ejemplos: cara, con un 96 %.</figcaption></figure>
+  <p>Este problema es muy real. Un sistema que ha visto sobre todo un tipo de personas funciona peor con las demás. Este tampoco es fiable para eso: sus 60 caras son pocas y poco variadas. Es una demostración, no una herramienta.</p>
+</section>
+
+<section id="limites">
+  <h2>5. Límites y experimentos</h2>
+  <ul>
+    <li>Siempre elige entre gato, perro y cara. Con una foto de un coche también responderá algo.</li>
+    <li>Distingue si hay una cara, no de quién es.</li>
+    <li>Si salen un perro y una persona, dará una sola respuesta.</li>
+    <li>La foto se recorta en cuadrado por el centro: lo que quede fuera no se ve.</li>
+  </ul>
+  <h3>Para probar</h3>
+  <ul>
+    <li>Pulsa <strong>Reiniciar red</strong> y enséñale solo dos o tres fotos tuyas de cada clase, sin cargar las base.</li>
+    <li>Sube un dibujo de un gato. ¿Lo reconoce una red que solo ha visto fotos?</li>
+    <li>Compara los mapas internos de un gato y de una cara.</li>
+  </ul>
+</section>
+
+<section id="funciones">
+  <h2>Todas las funciones</h2>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><td><code>cargarMobilenet</code></td><td>Descarga el modelo y le quita la última capa</td><td>Al abrir la página</td></tr>
+    <tr><td><code>mirarFoto</code></td><td>Obtiene el resumen y los mapas de una foto</td><td>Resumen y mapas</td></tr>
+    <tr><td><code>crearRed</code></td><td>Crea nuestra red sin entrenar</td><td>Reiniciar red</td></tr>
+    <tr><td><code>leerEjemplosBase</code></td><td>Recupera las 180 fotos resumidas</td><td>Cargar fotos base</td></tr>
+    <tr><td><code>estudiar</code></td><td>Entrena y muestra el avance</td><td>Mensaje de estado</td></tr>
+    <tr><td><code>usarFoto</code></td><td>Abre, recorta y analiza una imagen</td><td>Fotos de muestra y Subir</td></tr>
+    <tr><td><code>predecir</code></td><td>Predice y actualiza la página</td><td>Toda la página</td></tr>
+    <tr><td><code>pintarMapas</code></td><td>Elige los mapas con más contraste</td><td>Lo que ve MobileNet</td></tr>
+    <tr><td><code>mostrarNeurona</code></td><td>Pinta el filtro de una neurona</td><td>Panel derecho</td></tr>
+  </table></div>
+  <p>La red (<code>RedCapas</code>) y el esquema están en <code>comun.js</code>, y se explican en <a href="ayuda-dibujos.html#capas">la ayuda de los dibujos</a>.</p>
+</section>
+
+<section id="creditos">
+  <h2>Origen de las fotos</h2>
+  <ul>
+    <li>Gatos y perros: <a href="https://www.robots.ox.ac.uk/~vgg/data/pets/">Oxford-IIIT Pet Dataset</a>, de O. Parkhi, A. Vedaldi, A. Zisserman y C. V. Jawahar, con licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es">CC BY-SA 4.0</a>. Las cuatro fotos de muestra están recortadas y reducidas.</li>
+    <li>Caras: retratos oficiales de la NASA y cuadros de Wikimedia Commons, de dominio público. La NASA no tiene relación con este proyecto.</li>
+    <li>MobileNet v1, de Google, y TensorFlow.js, con licencia Apache 2.0.</li>
+  </ul>
+</section>
+
+</main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
+</body>
+</html>

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red neuronal en JS — Predecir la siguiente palabra</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>Predecir la siguiente palabra</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <!-- Se abre en otra pestaña para no perder lo aprendido. -->
+      <a id="btnHelp" href="ayuda-texto.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Escribe el principio de una frase y la red propone cómo sigue, como el teclado del móvil. Mira las
+    <strong>3 últimas palabras</strong>, las pasa por <strong>32 neuronas ocultas</strong> y reparte la probabilidad entre
+    todas las palabras que conoce.
+  </p>
+
+  <main>
+  <div class="grid">
+    <!-- Panel izquierdo: la entrada -->
+    <div class="card">
+      <label class="etiqueta" for="texto">Tu texto</label>
+      <input type="text" id="texto" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="el gato..." />
+      <div class="row stretch">
+        <button class="primary" id="btnSiguiente">Escribir la más probable</button>
+        <button id="btnCompletar">Completar la frase</button>
+        <button class="danger" id="btnBorrar">Borrar</button>
+      </div>
+      <p class="nota" style="margin-top:16px;">Entrada real (las 3 últimas palabras):</p>
+      <div class="fichas" id="fichas" style="margin-top:6px;"></div>
+      <p class="nota">Prueba con «el conejo bebe»: no está en ninguna de sus frases.</p>
+    </div>
+
+    <!-- Panel derecho: respuesta y entrenamiento -->
+    <div class="card">
+      <div>Siguiente palabra:</div>
+      <div class="pred-big" id="prediccion">—</div>
+      <div id="barras"></div>
+      <p class="nota">Pulsa una palabra para añadirla al texto.</p>
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+      <div style="font-size:0.9rem;"><strong>1. Entrenamiento rápido:</strong> lee 104 frases cortas.</div>
+      <div class="row stretch" style="margin-top:6px;">
+        <button class="primary" id="btnBase">Cargar frases base y entrenar</button>
+        <button id="btnReiniciar">Reiniciar red</button>
+      </div>
+      <form id="formEnsenar" style="margin-top:14px;">
+        <label class="etiqueta" for="fraseNueva"><strong>2. Enseñar tus frases:</strong> aprenderá también las palabras nuevas.</label>
+        <div class="row" style="margin-top:0; flex-wrap:nowrap;">
+          <input type="text" id="fraseNueva" autocomplete="off" placeholder="mi tortuga come lechuga" />
+          <button>Enseñar</button>
+        </div>
+      </form>
+      <div class="status" id="estado" role="status">Red sin entrenar todavía.</div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de la red en tiempo real</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona
+      </span>
+    </div>
+    <div class="vis-grid">
+      <div>
+        <canvas id="esquema"></canvas>
+        <div id="resumen"></div>
+      </div>
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neurona" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neurona"></select>
+        </div>
+        <div class="pesos" id="filtroPalabras"></div>
+        <div class="legend" id="datosNeurona"></div>
+      </div>
+    </div>
+  </div>
+  </main>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+  <script src="comun.js"></script>
+<script>
+/* ============================================================================
+ * 1. FRASES DE EJEMPLO
+ * ============================================================================ */
+
+// FRASES_BASE: lo único que la red leerá en su vida, además de lo que le enseñes.
+const FRASES_BASE = `
+el gato duerme en el sofá
+el gato come pescado
+el gato bebe leche
+el gato persigue al ratón
+el gato negro duerme en la cama
+el perro duerme en el suelo
+el perro come carne
+el perro bebe agua
+el perro persigue al gato
+el perro juega en el parque
+el perro ladra por la noche
+el ratón come queso
+el ratón corre por la casa
+el caballo come hierba
+el caballo bebe agua
+el caballo corre por el campo
+la vaca come hierba
+la vaca bebe agua
+la vaca vive en el campo
+el pájaro canta por la mañana
+el pájaro vive en el árbol
+el pez vive en el agua
+el pez nada en el río
+el pato nada en el río
+el pato come pan
+el conejo come zanahoria
+el conejo corre por el campo
+la niña juega en el parque
+la niña come pan con queso
+la niña bebe leche
+la niña lee un libro
+el niño juega con el perro
+el niño come fruta
+el niño bebe agua
+el niño lee un cuento
+la madre lee un cuento
+la madre bebe café
+la madre trabaja en la ciudad
+el padre bebe café
+el padre cocina la cena
+el padre trabaja en casa
+la abuela cocina la comida
+la abuela cuida el jardín
+el abuelo lee el periódico
+el abuelo duerme en el sofá
+mi hermana canta muy bien
+mi hermano juega al fútbol
+mi perro se llama luna
+mi gato se llama simón
+hoy hace sol
+hoy hace frío
+hoy hace mucho calor
+hoy llueve mucho
+mañana hace sol
+mañana llueve en la ciudad
+en invierno hace frío
+en verano hace calor
+en verano vamos a la playa
+en invierno vamos a la montaña
+hola qué tal
+hola qué tal estás
+hola cómo estás
+hola buenos días
+buenos días
+buenas tardes
+buenas noches
+estoy en casa
+estoy en el trabajo
+estoy muy bien
+estoy muy cansado
+llego en cinco minutos
+llego en diez minutos
+llego a casa por la noche
+nos vemos mañana
+nos vemos en casa
+nos vemos en el parque
+nos vemos por la tarde
+muchas gracias
+gracias por todo
+gracias por venir
+feliz cumpleaños
+qué hora es
+qué hay de cena
+qué haces hoy
+vamos a la playa mañana
+vamos a comer
+vamos al parque
+quiero comer pizza
+quiero un café
+quiero ir a la playa
+quiero ir a casa
+tengo hambre
+tengo mucho sueño
+tengo frío
+voy a casa
+voy al trabajo
+voy a la playa
+te quiero mucho
+te llamo mañana
+te llamo por la tarde
+me gusta el café
+me gusta el chocolate
+me gusta la música
+me gusta mucho la playa
+`.trim().split("\n");
+
+/* ============================================================================
+ * 2. DE LAS PALABRAS A LOS NÚMEROS
+ * ============================================================================ */
+
+// CONTEXTO: cuántas palabras anteriores mira la red para adivinar la siguiente.
+const CONTEXTO = 3;
+// OCULTAS: neuronas de la capa oculta.
+const OCULTAS = 32;
+// INICIO y FIN: dos "palabras" especiales que marcan el principio y el final.
+const INICIO = 0, FIN = 1;
+
+// vocabulario: todas las palabras que la red conoce. Su posición es su número.
+let vocabulario = [];
+// numeroDe: para buscar rápido el número de una palabra. Se ignoran las tildes.
+let numeroDe = new Map();
+
+/**
+ * Forma simplificada de una palabra, para que "raton" y "ratón" sean la misma.
+ * La ñ se respeta.
+ * @param {string} palabra
+ * @returns {string}
+ */
+function clave(palabra) {
+  return palabra.toLowerCase().normalize("NFD").replace(/[\u0301\u0308]/g, "").normalize("NFC");
+}
+
+/**
+ * Parte un texto en palabras y puntos. Lo demás (comas, números...) se descarta.
+ * @param {string} texto
+ * @returns {string[]}
+ */
+function separar(texto) {
+  return texto.toLowerCase().match(/\p{L}+|[.!?]/gu) || [];
+}
+
+/**
+ * Añade una palabra al vocabulario si no estaba.
+ * @param {string} palabra
+ * @returns {number} Su número.
+ */
+function apuntarPalabra(palabra) {
+  const k = clave(palabra);
+  if (!numeroDe.has(k)) {
+    numeroDe.set(k, vocabulario.length);
+    vocabulario.push(palabra);
+  }
+  return numeroDe.get(k);
+}
+
+/**
+ * Empieza el vocabulario de cero, con las palabras de las frases base.
+ */
+function crearVocabulario() {
+  vocabulario = ["(inicio)", "(fin)"];
+  numeroDe = new Map([["(inicio)", INICIO], [".", FIN]]);
+  FRASES_BASE.forEach(frase => separar(frase).forEach(apuntarPalabra));
+}
+
+/**
+ * Las últimas palabras de un texto, que es lo que ve la red. Si la frase acaba
+ * de empezar, los huecos se rellenan con la marca de inicio.
+ *
+ * @param {string[]} palabras
+ * @returns {(number|null)[]} CONTEXTO números; null = palabra desconocida.
+ */
+function contextoDe(palabras) {
+  let contexto = new Array(CONTEXTO).fill(INICIO);
+  for (const palabra of palabras) {
+    // Un punto termina la frase: lo anterior se olvida.
+    if (/[.!?]/.test(palabra)) contexto = new Array(CONTEXTO).fill(INICIO);
+    else contexto = [...contexto.slice(1), numeroDe.get(clave(palabra)) ?? null];
+  }
+  return contexto;
+}
+
+/**
+ * Posición de una palabra en las entradas de la red. Cada palabra tiene
+ * CONTEXTO entradas seguidas: una por cada sitio que puede ocupar.
+ *
+ * @param {number} palabra Su número en el vocabulario.
+ * @param {number} sitio 0 = la más antigua; CONTEXTO - 1 = la última escrita.
+ * @returns {number}
+ */
+function entradaDe(palabra, sitio) {
+  return palabra * CONTEXTO + sitio;
+}
+
+/**
+ * Convierte el contexto en las entradas de la red: todo ceros, salvo un 1 por
+ * cada palabra en su sitio.
+ *
+ * @param {(number|null)[]} contexto
+ * @returns {number[]}
+ */
+function codificar(contexto) {
+  const entradas = new Array(vocabulario.length * CONTEXTO).fill(0);
+  contexto.forEach((palabra, sitio) => {
+    if (palabra !== null) entradas[entradaDe(palabra, sitio)] = 1;
+  });
+  return entradas;
+}
+
+/* ============================================================================
+ * 3. LA RED Y SU ENTRENAMIENTO
+ * ============================================================================ */
+
+// frases: las que ha estudiado la red. red: la red actual.
+let frases = [];
+let red = null;
+
+/**
+ * Crea una red sin entrenar, con una salida por cada palabra conocida.
+ */
+function crearRed() {
+  crearVocabulario();
+  const v = vocabulario.length;
+  red = new RedCapas([v * CONTEXTO, OCULTAS, v], { tasa: 0.12 });
+}
+
+/**
+ * Hace sitio en la red para una palabra nueva, sin perder lo aprendido: cada
+ * neurona oculta gana CONTEXTO pesos y aparece una neurona de salida más.
+ */
+function ampliarRed() {
+  red.pesos[0] = red.pesos[0].map(pesos => Float32Array.from([...pesos, ...RedCapas.pesosAlAzar(CONTEXTO)]));
+  red.pesos[1].push(RedCapas.pesosAlAzar(OCULTAS));
+  red.sesgos[1].push(0);
+  red.tamanos[0] += CONTEXTO;
+  red.tamanos[2] += 1;
+}
+
+/**
+ * Convierte cada frase en varios ejemplos: "el gato come" enseña que tras el
+ * inicio va "el", tras "el" va "gato", tras "el gato" va "come" y luego el fin.
+ *
+ * @returns {{entradas: number[], objetivo: number[]}[]}
+ */
+function crearEjemplos() {
+  const ejemplos = [];
+  for (const frase of frases) {
+    const palabras = separar(frase).filter(p => !/[.!?]/.test(p));
+    for (let n = 0; n <= palabras.length; n++) {
+      const siguiente = n < palabras.length ? numeroDe.get(clave(palabras[n])) : FIN;
+      ejemplos.push({
+        entradas: codificar(contextoDe(palabras.slice(0, n))),
+        objetivo: unoEn(siguiente, vocabulario.length)
+      });
+    }
+  }
+  return ejemplos;
+}
+
+/**
+ * Entrena con todas las frases y muestra el avance.
+ * @param {number} epocas
+ * @param {string} mensaje Lo que se escribe al terminar.
+ */
+async function estudiar(epocas, mensaje) {
+  ocupado(true);
+  await entrenar(red, crearEjemplos(), epocas, e => {
+    $("estado").textContent = `Entrenando: repaso ${e} de ${epocas}...`;
+    predecir();
+  });
+  $("estado").textContent = mensaje;
+  ocupado(false);
+  predecir();
+}
+
+/* ============================================================================
+ * 4. PREDICCIÓN
+ * ============================================================================ */
+
+// contexto: las palabras que está mirando la red. probs: probabilidad de cada una.
+let contexto = [];
+let probs = [];
+
+/**
+ * Lee el texto, predice la palabra siguiente y actualiza toda la página.
+ */
+function predecir() {
+  const palabras = separar($("texto").value);
+  // Si la última palabra está a medias, todavía no cuenta.
+  const aMedias = palabras.length > 0 && !/[\s.!?]$/.test($("texto").value) && !numeroDe.has(clave(palabras.at(-1)));
+  if (aMedias) palabras.pop();
+
+  contexto = contextoDe(palabras);
+  const capas = red.forward(codificar(contexto));
+  probs = capas.at(-1);
+
+  // Fichas con lo que ve la red; en rojo, las palabras que no conoce.
+  const ultimas = palabras.slice(-CONTEXTO);
+  $("fichas").replaceChildren(...contexto.map((n, sitio) => {
+    const ficha = document.createElement("span");
+    ficha.className = n === null ? "ficha nueva" : n === INICIO ? "ficha vacia" : "ficha";
+    ficha.textContent = n === null ? `${ultimas[ultimas.length - CONTEXTO + sitio]} (no la conoce)` : vocabulario[n];
+    return ficha;
+  }));
+
+  const mejores = masProbables(8);
+  $("prediccion").textContent = `${vocabulario[mejores[0]]} (${Math.round(probs[mejores[0]] * 100)}%)`;
+  pintarBarras($("barras"), mejores.map(i => ({ nombre: vocabulario[i], p: probs[i] })), k => escribir(mejores[k]));
+  esquema.mostrar(capas);
+  mostrarNeurona(esquema.elegida.capa, esquema.elegida.i);
+}
+
+/**
+ * Números de las palabras más probables, de mayor a menor.
+ * @param {number} cuantas
+ * @returns {number[]}
+ */
+function masProbables(cuantas) {
+  return probs.map((_, i) => i).sort((a, b) => probs[b] - probs[a]).slice(0, cuantas);
+}
+
+/**
+ * Añade una palabra al texto, como si la hubieras tecleado.
+ * @param {number} n Número de la palabra.
+ */
+function escribir(n) {
+  if (n === INICIO) return;
+  const actual = $("texto").value.trimEnd();
+  $("texto").value = n === FIN ? `${actual}. ` : `${actual}${actual ? " " : ""}${vocabulario[n]} `;
+  predecir();
+}
+
+/**
+ * Elige una palabra al azar respetando las probabilidades: una del 60 % sale
+ * seis de cada diez veces. Así no se escribe siempre la misma frase.
+ * @returns {number}
+ */
+function sortear() {
+  // bola: punto al azar entre 0 y 1; se va restando cada probabilidad.
+  let bola = Math.random();
+  for (let i = 0; i < probs.length; i++) {
+    bola -= probs[i];
+    if (bola < 0) return i;
+  }
+  return FIN;
+}
+
+/* ============================================================================
+ * 5. INTERFAZ
+ * ============================================================================ */
+
+/**
+ * Lista de palabras con una barra según su peso: verde activa, magenta frena.
+ * @param {string} titulo
+ * @param {{nombre: string, valor: number}[]} filas
+ * @returns {string} HTML.
+ */
+function listaDePesos(titulo, filas) {
+  const max = Math.max(0.05, ...filas.map(f => Math.abs(f.valor)));
+  return `<h3>${titulo}</h3>` + filas.map(({ nombre, valor }) => `
+    <div class="ex-row"><span>${nombre}</span>
+      <div style="color:${valor >= 0 ? "#4ade80" : "#e879c9"}"><div class="ex-bar" style="width:${Math.abs(valor) / max * 100}%"></div></div>
+      <span>${valor >= 0 ? "+" : "−"}${Math.abs(valor).toFixed(1)}</span></div>`).join("");
+}
+
+/**
+ * Muestra en qué palabras se fija una neurona oculta y qué efecto tiene tu texto.
+ * @param {number} capa Siempre 1: solo hay una capa oculta.
+ * @param {number} i
+ */
+function mostrarNeurona(capa, i) {
+  $("neurona").value = `${capa}-${i}`;
+  const pesos = red.pesos[0][i];
+  // orden: palabras ordenadas por el peso que tienen cuando son la última escrita.
+  const orden = vocabulario.map((nombre, n) => ({ nombre, valor: pesos[entradaDe(n, CONTEXTO - 1)] }))
+    .slice(FIN + 1).sort((a, b) => b.valor - a.valor);
+  $("filtroPalabras").innerHTML =
+    listaDePesos("Su filtro: última palabra que la activa", orden.slice(0, 5)) +
+    listaDePesos("... y que la frena", orden.slice(-5).reverse()) +
+    listaDePesos("Efecto de tu texto", contexto.map((n, sitio) => ({
+      nombre: n === null ? "(¿?)" : vocabulario[n], valor: n === null ? 0 : pesos[entradaDe(n, sitio)]
+    })));
+  $("datosNeurona").textContent = `Oculta #${i} · activación: ${Math.round(esquema.capas[1][i] * 100)}% · sesgo: ${red.sesgos[0][i].toFixed(2)}`;
+}
+
+crearRed();
+
+// esquema: dibujo de la red. Solo enseña las 10 palabras más probables.
+const esquema = new Esquema({
+  canvas: $("esquema"), resumen: $("resumen"), red: () => red,
+  entrada: {
+    titulo: "Tu texto",
+    lista: () => contexto.map((n, sitio) => n === null ? null : ({ i: entradaDe(n, sitio), nombre: vocabulario[n] })).filter(Boolean)
+  },
+  salida: { titulo: "Palabra siguiente", lista: () => masProbables(10) },
+  nombreSalida: i => vocabulario[i],
+  alElegir: mostrarNeurona,
+  vacio: "Escribe algo para ver qué neuronas deciden."
+});
+prepararSelector($("neurona"), esquema);
+
+$("texto").oninput = () => { esquema.foco = null; predecir(); };
+$("btnSiguiente").onclick = () => { esquema.foco = null; escribir(masProbables(1)[0]); };
+// Completa la frase por sorteo, con un máximo de 12 palabras.
+$("btnCompletar").onclick = () => {
+  esquema.foco = null;
+  for (let n = 0; n < 12; n++) {
+    const palabra = sortear();
+    escribir(palabra);
+    if (palabra === FIN) break;
+  }
+};
+$("btnBorrar").onclick = () => { $("texto").value = ""; esquema.foco = null; predecir(); };
+
+// "Cargar frases base y entrenar": conserva las frases que haya enseñado el usuario.
+$("btnBase").onclick = () => {
+  frases = [...FRASES_BASE, ...frases.filter(f => !FRASES_BASE.includes(f))];
+  estudiar(60, `¡Listo! Red entrenada con ${frases.length} frases y ${vocabulario.length} palabras.`);
+};
+// "Enseñar": añade la frase, amplía la red si trae palabras nuevas y reentrena.
+$("formEnsenar").onsubmit = (e) => {
+  e.preventDefault();
+  const palabras = separar($("fraseNueva").value).filter(p => !/[.!?]/.test(p));
+  if (palabras.length < 2) {
+    $("estado").textContent = "Escribe una frase de al menos dos palabras.";
+    return;
+  }
+  const antes = vocabulario.length;
+  palabras.forEach(p => { if (!numeroDe.has(clave(p))) { apuntarPalabra(p); ampliarRed(); } });
+  frases.push(palabras.join(" "));
+  $("fraseNueva").value = "";
+  estudiar(25, `¡Aprendido! ${frases.length} frases. Palabras nuevas: ${vocabulario.length - antes}.`);
+};
+$("btnReiniciar").onclick = () => {
+  frases = [];
+  crearRed();
+  $("texto").value = "";
+  esquema.foco = null;
+  $("estado").textContent = "Red reiniciada desde cero.";
+  predecir();
+};
+
+predecir();
+</script>
+</body>
+</html>

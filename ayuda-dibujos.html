@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo distingue una red un gato de un perro</title>
+  <link rel="stylesheet" href="ayuda.css" />
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="dibujos.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
+    <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
+      <li><a href="#entrada">1. Del dibujo a 576 números</a></li>
+      <li><a href="#ejemplos">2. Inventar 450 dibujos</a></li>
+      <li><a href="#capas">3. Dos capas ocultas</a></li>
+      <li><a href="#ver">4. Ver las dos capas</a></li>
+      <li><a href="#acierto">5. ¿Funciona de verdad?</a></li>
+      <li><a href="#funciones">Todas las funciones</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo distingue una red un gato de un perro</h1>
+  <p class="lead">Dibujas una cabeza y la red dice si es un gato, un perro o una cara humana. Es la primera red de esta colección con dos capas ocultas, y sirve para entender qué aporta la segunda.</p>
+  <p>Si es tu primera red neuronal, empieza por <a href="ayuda.html">el tutorial de los números</a>: allí se explican con calma los pesos, el sesgo, la sigmoide y el aprendizaje. Aquí se cuenta lo que cambia.</p>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Pulsa <strong>Cargar dibujos base y entrenar</strong>. Crea 450 dibujos y los estudia en unos segundos.</li>
+    <li>Dibuja una cabeza de frente: con orejas de punta y bigotes, con orejas caídas, o con pelo y cejas. <strong>Ver un ejemplo</strong> te da una idea.</li>
+    <li>Si se equivoca, pulsa <strong>Es un gato</strong>, <strong>Es un perro</strong> o <strong>Es una cara</strong>.</li>
+  </ol>
+  <figure><img src="capturas/dibujos-app.webp" width="1060" height="1345" alt="La aplicación reconoce un gato dibujado con el ratón" loading="lazy" /></figure>
+  <p>Todo ocurre en tu navegador: los dibujos no se envían a ningún sitio.</p>
+</section>
+
+<section id="entrada">
+  <h2>1. Del dibujo a 576 números</h2>
+  <p><code>trazar</code> pinta mientras mueves el ratón o el dedo, y <code>borrar</code> limpia la pizarra. Después, <code>convertir</code> recorta el dibujo, lo centra y lo reduce, como en los números. Hay dos diferencias:</p>
+  <ul>
+    <li>La imagen es de <strong>24×24</strong> en lugar de 16×16. Unos bigotes o unos ojos necesitan más detalle que una cifra.</li>
+    <li>Se refuerza el brillo, porque al encoger un trazo fino se queda gris.</li>
+  </ul>
+  <pre tabindex="0"><code class="language-javascript">// escala: la mayor que cabe dejando 1 píxel de margen, sin deformar.
+const ancho = x2 - x1 + 1, alto = y2 - y1 + 1;
+const escala = (LADO - 2) / Math.max(ancho, alto);
+ctxMini.imageSmoothingQuality = "high";
+ctxMini.drawImage(c.canvas, x1, y1, ancho, alto,
+  (LADO - ancho * escala) / 2, (LADO - alto * escala) / 2, ancho * escala, alto * escala);
+const salida = ctxMini.getImageData(0, 0, LADO, LADO).data;
+// El brillo se refuerza (×1.6, hasta 1) porque al reducir los trazos finos se apagan.
+return Array.from({ length: LADO * LADO }, (_, i) =&gt; Math.min(1, salida[i * 4] / 255 * 1.6));</code></pre>
+</section>
+
+<section id="ejemplos">
+  <h2>2. Inventar 450 dibujos</h2>
+  <p>Hacen falta muchos ejemplos y nadie va a dibujarlos a mano. <code>dibujarCabeza</code>, en <code>animales.js</code>, hace una cabeza a partir de unas pocas medidas: ancho, tamaño de las orejas, separación de los ojos, forma de la boca... <code>crearEjemplosBase</code> elige esas medidas al azar, gira la cabeza y cambia el grosor del trazo:</p>
+  <pre tabindex="0"><code class="language-javascript">dibujarCabeza(c, clase, {
+  ancho: alAzar(0.75, 1.3), orejas: alAzar(0.6, 1.5), ojos: alAzar(0.75, 1.25), boca: alAzar(-1, 1),
+  dormido: Math.random() &lt; 0.2, gafas: Math.random() &lt; 0.1, bigotes: Math.random() &lt; 0.8
+}, alAzar(7, 14));</code></pre>
+  <figure><img src="capturas/dibujos-base.webp" width="752" height="260" alt="Veintisiete dibujos base: gatos, perros y caras" loading="lazy" />
+    <figcaption>Nueve ejemplos de cada clase, tal como los ve la red.</figcaption></figure>
+  <p>Todos los rasgos que <em>no</em> distinguen a un animal (la boca, las gafas, los ojos cerrados) aparecen en las tres clases. Así la red no puede usarlos como atajo y tiene que fijarse en lo demás, sobre todo en las orejas, los bigotes y el contorno.</p>
+</section>
+
+<section id="capas">
+  <h2>3. Dos capas ocultas</h2>
+  <p>La red es <strong>576 → 32 → 16 → 3</strong>:</p>
+  <div class="scroll"><table>
+    <tr><th>Capa</th><th>Qué mira</th><th class=n>Pesos y sesgos</th></tr>
+    <tr><td>Capa 1 (32 neuronas)</td><td>Los 576 píxeles</td><td class=n>32 × 577 = 18.464</td></tr>
+    <tr><td>Capa 2 (16 neuronas)</td><td>Las 32 respuestas de la capa 1</td><td class=n>16 × 33 = 528</td></tr>
+    <tr><td>Salida (3 neuronas)</td><td>Las 16 respuestas de la capa 2</td><td class=n>3 × 17 = 51</td></tr>
+    <tr><td><strong>Total</strong></td><td></td><td class=n><strong>19.043</strong></td></tr>
+  </table></div>
+  <p>La segunda capa nunca ve el dibujo. Recibe lo que opina la primera y lo combina: «si se han encendido estas y no aquellas, parece un gato».</p>
+  <h3>Predecir con cualquier número de capas</h3>
+  <p>La clase <code>RedCapas</code>, en <code>comun.js</code>, sirve para todos los ejemplos menos el de los números. Su método <code>forward</code> repite lo mismo en cada capa: sumar entradas por pesos, añadir el sesgo y aplicar la sigmoide. La salida de una capa es la entrada de la siguiente:</p>
+  <pre tabindex="0"><code class="language-javascript">forward(entradas) {
+  const capas = [entradas];
+  for (let c = 0; c &lt; this.pesos.length; c++) {
+    const origen = capas[c];
+    // activas: entradas distintas de 0. Las demás no suman nada y se saltan.
+    const activas = [];
+    for (let i = 0; i &lt; origen.length; i++) if (origen[i] !== 0) activas.push(i);
+
+    // sumas: sesgo + cada entrada por su peso, para cada neurona de esta capa.
+    const sumas = new Array(this.tamanos[c + 1]);
+    for (let j = 0; j &lt; sumas.length; j++) {
+      const pesosNeurona = this.pesos[c][j];
+      let suma = this.sesgos[c][j];
+      for (let k = 0; k &lt; activas.length; k++) suma += origen[activas[k]] * pesosNeurona[activas[k]];
+      sumas[j] = suma;
+    }
+
+    const esUltima = c === this.pesos.length - 1;
+    capas.push(esUltima &amp;&amp; this.salida === "softmax" ? softmax(sumas) : sumas.map(sigmoide));
+  }
+  return capas;
+}</code></pre>
+  <h3>Aprender con cualquier número de capas</h3>
+  <p><code>train</code> empieza por el final. Calcula el error de la salida, corrige sus pesos y reparte la culpa a la capa anterior; esa hace lo mismo con la suya, hasta llegar a la entrada:</p>
+  <pre tabindex="0"><code class="language-javascript">// Se recorren las capas de la última a la primera: backpropagation.
+for (let c = this.pesos.length - 1; c &gt;= 0; c--) {
+  const origen = capas[c];
+  const activas = [];
+  for (let i = 0; i &lt; origen.length; i++) if (origen[i] !== 0) activas.push(i);
+
+  // anteriores: parte del error que corresponde a cada neurona de la capa de
+  // antes. Se calcula con los pesos originales, antes de corregirlos.
+  let anteriores = null;
+  if (c &gt; 0) {
+    anteriores = new Array(origen.length).fill(0);
+    for (let j = 0; j &lt; errores.length; j++) {
+      const error = errores[j];
+      const pesosNeurona = this.pesos[c][j];
+      for (let i = 0; i &lt; anteriores.length; i++) anteriores[i] += error * pesosNeurona[i];
+    }
+    // origen × (1 - origen) es la pendiente de la sigmoide.
+    for (let i = 0; i &lt; origen.length; i++) anteriores[i] *= origen[i] * (1 - origen[i]);
+  }
+
+  // Corrección = tasa de aprendizaje × error × activación de origen.
+  for (let j = 0; j &lt; errores.length; j++) {
+    const paso = this.tasa * errores[j];
+    const pesosNeurona = this.pesos[c][j];
+    for (let k = 0; k &lt; activas.length; k++) pesosNeurona[activas[k]] += paso * origen[activas[k]];
+    this.sesgos[c][j] += paso;
+  }
+  errores = anteriores;
+}</code></pre>
+  <p>Fíjate en la línea de la pendiente: <code>origen × (1 − origen)</code> vale como mucho 0,25. En cada capa que se retrocede, el error se multiplica por un número así de pequeño y se debilita. Con dos capas no importa; con veinte, a la primera no le llegaría casi nada. Por eso las redes profundas usan otras funciones, como ReLU.</p>
+</section>
+
+<section id="ver">
+  <h2>4. Ver las dos capas</h2>
+  <figure><img src="capturas/dibujos-capa2.webp" width="982" height="594" alt="Una neurona de la capa 2 que apoya al gato y frena al perro y a la cara" loading="lazy" />
+    <figcaption>La neurona #6 de la capa 2: suma 1,9 puntos al gato, y resta 1,3 a la cara y 1,0 al perro.</figcaption></figure>
+  <p>Al tocar una neurona de la capa 2 se ven las líneas de los dos lados: a la izquierda, qué neuronas de la capa 1 la encienden; a la derecha, a quién apoya. Esta se ha convertido en una detectora de gatos. Nadie se lo pidió.</p>
+  <p>Las neuronas de la capa 1 tienen un filtro, igual que en los números. Las de la capa 2 no tienen pesos sobre los píxeles, así que <code>filtroDe</code> mezcla los filtros de la capa 1 según lo que le importa cada uno. Es una aproximación, pero permite hacerse una idea.</p>
+  <p>El esquema lo dibuja la clase <code>Esquema</code>, de <code>comun.js</code>. Coloca una columna por capa y calcula el grosor de cada línea como activación × peso.</p>
+</section>
+
+<section id="acierto">
+  <h2>5. ¿Funciona de verdad?</h2>
+  <p>Lo hemos probado de dos maneras:</p>
+  <ul>
+    <li>Con 450 dibujos nuevos creados igual que los de estudio, acertó los 450.</li>
+    <li>Con 6 cabezas trazadas a mano (dos por clase), acertó las 6. Es la prueba que más importa, aunque 6 dibujos son pocos.</li>
+  </ul>
+  <p>Ese primer resultado tan perfecto es engañoso: los dibujos nuevos salen del mismo programa que los estudiados. Tu mano es mucho más variada. Si dibujas un gato de cuerpo entero o de perfil, seguramente fallará, porque no ha visto ninguno.</p>
+  <h3>Para probar</h3>
+  <ul>
+    <li>Dibuja un gato y ve añadiendo unas orejas caídas. ¿En qué momento cambia de opinión?</li>
+    <li>Haz un gato sin bigotes, y luego sin orejas. ¿Qué le importa más?</li>
+    <li>Dibuja un conejo. Tendrá que elegir entre las tres opciones.</li>
+    <li>En <code>dibujos.html</code>, cambia <code>32, 16</code> por <code>16</code> en <code>crearRed</code> y compara con una sola capa oculta.</li>
+  </ul>
+</section>
+
+<section id="funciones">
+  <h2>Todas las funciones</h2>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><td><code>crearRed</code></td><td>Crea la red de dos capas sin entrenar</td><td>Reiniciar red</td></tr>
+    <tr><td><code>trazar</code>, <code>borrar</code></td><td>Pintan y limpian</td><td>Pizarra</td></tr>
+    <tr><td><code>convertir</code></td><td>Recorta, centra y reduce a 24×24</td><td>Miniatura</td></tr>
+    <tr><td><code>crearEjemplosBase</code></td><td>Inventa los 450 dibujos</td><td>Cargar dibujos base</td></tr>
+    <tr><td><code>estudiar</code></td><td>Entrena y muestra el avance</td><td>Mensaje de estado</td></tr>
+    <tr><td><code>predecir</code></td><td>Predice y actualiza la página</td><td>Toda la página</td></tr>
+    <tr><td><code>pedirPrediccion</code></td><td>Una predicción por refresco de pantalla</td><td>Respuesta mientras dibujas</td></tr>
+    <tr><td><code>filtroDe</code></td><td>Peso de cada píxel para una neurona</td><td>Mapa de arriba</td></tr>
+    <tr><td><code>mostrarNeurona</code></td><td>Pinta los dos mapas</td><td>Panel derecho</td></tr>
+  </table></div>
+  <h3>Compartidas, en <code>comun.js</code></h3>
+  <div class="scroll"><table>
+    <tr><th>Función o clase</th><th>Qué hace</th></tr>
+    <tr><td><code>RedCapas</code></td><td>La red: crear, predecir (<code>forward</code>) y aprender (<code>train</code>)</td></tr>
+    <tr><td><code>entrenar</code></td><td>Repasa los ejemplos con pausas, para no bloquear la página</td></tr>
+    <tr><td><code>sigmoide</code>, <code>softmax</code></td><td>Convierten sumas en activaciones y puntos en probabilidades</td></tr>
+    <tr><td><code>unoEn</code></td><td>Escribe la respuesta correcta como lista de 0 y 1</td></tr>
+    <tr><td><code>Esquema</code></td><td>Dibuja la red, atiende los clics y escribe el resumen</td></tr>
+    <tr><td><code>pintarConSigno</code>, <code>pintarGris</code></td><td>Pintan mapas de pesos e imágenes</td></tr>
+    <tr><td><code>pintarBarras</code>, <code>prepararSelector</code>, <code>ocupado</code></td><td>Barras, lista de neuronas y botones desactivados al entrenar</td></tr>
+  </table></div>
+</section>
+
+</main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
+</body>
+</html>

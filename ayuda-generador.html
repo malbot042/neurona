@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo dibuja una red a partir de un texto</title>
+  <link rel="stylesheet" href="ayuda.css" />
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="generador.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
+    <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
+      <li><a href="#idea">1. La red del revés</a></li>
+      <li><a href="#texto">2. Entender el texto</a></li>
+      <li><a href="#aprender">3. Aprender a dibujar</a></li>
+      <li><a href="#ver">4. La neurona del sombrero</a></li>
+      <li><a href="#limites">5. Qué tiene que ver con las IA que hacen imágenes</a></li>
+      <li><a href="#funciones">Todas las funciones</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo dibuja una red a partir de un texto</h1>
+  <p class="lead">Escribes «un perro triste con sombrero» y la red lo pinta, píxel a píxel. No busca un dibujo guardado: lo calcula. Es la misma clase de red que las anteriores, puesta del revés.</p>
+  <p>Si es tu primera red neuronal, empieza por <a href="ayuda.html">el tutorial de los números</a>: allí se explican con calma los pesos, el sesgo, la sigmoide y el aprendizaje. Aquí se cuenta lo que cambia.</p>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Pulsa <strong>Crear ejemplos y entrenar</strong> y mira el dibujo mientras aprende. Tarda unos 10 segundos, o algo más en un móvil.</li>
+    <li>Escribe una descripción que incluya «gato» o «perro», o pulsa las fichas.</li>
+    <li>Pulsa <strong>Dibujar otro parecido</strong> para ver otra versión.</li>
+  </ol>
+  <figure><img src="capturas/generador-app.webp" width="1060" height="1300" alt="La red dibuja un gato feliz con gafas" loading="lazy" /></figure>
+</section>
+
+<section id="idea">
+  <h2>1. La red del revés</h2>
+  <div class="scroll"><table>
+    <tr><th></th><th>Reconocer dibujos</th><th>Dibujar</th></tr>
+    <tr><td>Entrada</td><td>576 píxeles</td><td>12 valores: 10 conceptos y 2 al azar</td></tr>
+    <tr><td>Capas ocultas</td><td>32 y 16</td><td>48</td></tr>
+    <tr><td>Salida</td><td>3 opciones</td><td>1600 píxeles</td></tr>
+    <tr><td>Pesos y sesgos</td><td>19.043</td><td>79.024</td></tr>
+  </table></div>
+  <p>Antes entraba una imagen y salía una palabra. Ahora entran palabras y sale una imagen de 40×40. Cada píxel es una neurona de salida que responde a una pregunta sencilla: «con esta descripción, ¿cuánto brillo me toca?».</p>
+  <p>Cambia también el final. Con <em>softmax</em>, las opciones compiten y solo gana una. Aquí muchos píxeles tienen que encenderse a la vez, así que cada uno usa su propia sigmoide.</p>
+</section>
+
+<section id="texto">
+  <h2>2. Entender el texto</h2>
+  <p>La red no lee frases. <code>leerTexto</code> busca palabras conocidas y enciende el concepto correspondiente:</p>
+  <pre tabindex="0"><code class="language-javascript">function leerTexto(texto) {
+  const entradas = new Array(ENTRADAS.length).fill(0);
+  const ignoradas = [];
+  // Se quitan las tildes para que "orejón" y "orejon" valgan igual.
+  const palabras = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z]+/g) || [];
+  for (const palabra of palabras) {
+    const n = CONCEPTOS.findIndex(c =&gt; c.palabras.includes(palabra));
+    if (n &gt;= 0) entradas[n] = 1;
+    // Las palabras muy cortas ("un", "con") no se comentan.
+    else if (palabra.length &gt; 3) ignoradas.push(palabra);
+  }
+  return { entradas, ignoradas };
+}</code></pre>
+  <p>«Contento», «alegre» y «sonriente» encienden el mismo interruptor, <em>feliz</em>. Esa lista de sinónimos está escrita a mano. Por eso «un gato sin gafas» sale <strong>con</strong> gafas: ve la palabra «gafas» y no entiende «sin».</p>
+  <div class="ui"><p><strong>En la pantalla.</strong> Las fichas azules son lo que ha entendido. Debajo del texto avisa de las palabras que ignora.</p></div>
+  <h3>Las dos entradas de azar</h3>
+  <p>Si solo entraran palabras, el mismo texto daría siempre el mismo dibujo. Las entradas «azar 1» y «azar 2» cambian un poco la anchura, las orejas y los ojos. <code>nuevosAzares</code> las sortea cada vez que pides otro dibujo.</p>
+</section>
+
+<section id="aprender">
+  <h2>3. Aprender a dibujar</h2>
+  <p><code>crearEjemplos</code> prepara 500 parejas de descripción y dibujo. Elige rasgos al azar, los dibuja con <code>dibujarCabeza</code> y guarda los 1600 píxeles como respuesta correcta.</p>
+  <p>El aprendizaje es el de siempre: la red pinta, se compara cada píxel con el que debía salir y se corrigen los pesos. Así evoluciona «gato feliz con gafas»:</p>
+  <figure><img src="capturas/generador-evolucion.webp" width="960" height="189" alt="El mismo dibujo tras 0, 1, 2, 4, 8 y 16 repasos" loading="lazy" />
+    <figcaption>Empieza siendo ruido. Con un repaso ya hay un gato borroso, y los siguientes afinan los detalles.</figcaption></figure>
+  <h3>Dibujos que nadie le ha enseñado</h3>
+  <p>Hay 288 combinaciones posibles de rasgos, y en este entrenamiento solo aparecieron 189. Las demás las resuelve juntando lo que sabe de cada rasgo:</p>
+  <figure><img src="capturas/generador-variado.webp" width="802" height="381" alt="Diez dibujos hechos por la red con descripciones distintas" loading="lazy" /></figure>
+  <p>El último es una petición imposible, «gato perro». La red mezcla las dos ideas y sale una cabeza con restos de ambas orejas.</p>
+</section>
+
+<section id="ver">
+  <h2>4. La neurona del sombrero</h2>
+  <figure><img src="capturas/generador-sombrero.webp" width="982" height="594" alt="La neurona 0 se enciende con la palabra sombrero y pinta un sombrero" loading="lazy" /></figure>
+  <p>En esta red es fácil ver qué hace cada neurona. La #0 tiene un peso de <strong>+8,7</strong> con la palabra «sombrero», mucho mayor que con ninguna otra. A la derecha, <strong>Su pincel</strong> muestra los píxeles que enciende: un sombrero. Nadie le asignó ese papel.</p>
+  <ul>
+    <li><strong>Líneas de la izquierda:</strong> qué palabras la encienden (azul) o la apagan (rojo).</li>
+    <li><strong>Su pincel:</strong> en verde, los píxeles que pinta; en magenta, los que borra.</li>
+    <li><strong>Lo que aporta ahora:</strong> el pincel, según lo encendida que esté.</li>
+  </ul>
+  <p>El dibujo final es la suma de los 48 pinceles, pasada por la sigmoide. Si quitas «sombrero» del texto, esa neurona se apaga y el sombrero desaparece. En tu entrenamiento será otra, porque se empieza al azar; prueba varias hasta encontrarla.</p>
+</section>
+
+<section id="limites">
+  <h2>5. Qué tiene que ver con las IA que hacen imágenes</h2>
+  <p>Comparten la idea principal: aprender de parejas de texto e imagen y calcular píxeles nuevos, no copiar una imagen guardada. Las diferencias son grandes:</p>
+  <div class="scroll"><table>
+    <tr><th></th><th>Esta red</th><th>Las que generan fotos</th></tr>
+    <tr><td>Texto</td><td>10 conceptos</td><td>Frases enteras, con otra red que las interpreta</td></tr>
+    <tr><td>Ejemplos</td><td>500 dibujos sencillos</td><td>Cientos de millones de imágenes</td></tr>
+    <tr><td>Cómo pinta</td><td>De una sola vez</td><td>Muchas parten de ruido y lo limpian en varios pasos (<strong>difusión</strong>)</td></tr>
+    <tr><td>Pesos</td><td>79.024</td><td>Miles de millones</td></tr>
+  </table></div>
+  <p>También comparte sus límites: solo sabe dibujar lo que ha visto. Pídele un gato de perfil y no podrá, porque todos sus ejemplos están de frente.</p>
+  <h3>Para probar</h3>
+  <ul>
+    <li>Escribe «gato feliz triste». ¿Qué boca le pone?</li>
+    <li>Busca la neurona de las gafas.</li>
+    <li>En <code>generador.html</code>, baja <code>EPOCAS</code> a 1 o las neuronas ocultas de 48 a 4, y mira qué detalles se pierden.</li>
+  </ul>
+</section>
+
+<section id="funciones">
+  <h2>Todas las funciones</h2>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><td><code>leerTexto</code></td><td>Busca los conceptos en el texto</td><td>Fichas azules</td></tr>
+    <tr><td><code>crearRed</code></td><td>Crea una red sin entrenar</td><td>Reiniciar red</td></tr>
+    <tr><td><code>crearEjemplos</code></td><td>Crea parejas de descripción y dibujo</td><td>Al entrenar</td></tr>
+    <tr><td><code>dibujar</code></td><td>Pasa el texto por la red y pinta</td><td>Dibujo y esquema</td></tr>
+    <tr><td><code>alternar</code></td><td>Añade o quita un concepto</td><td>Fichas</td></tr>
+    <tr><td><code>nuevosAzares</code></td><td>Sortea las entradas de azar</td><td>Dibujar otro parecido</td></tr>
+    <tr><td><code>mostrarNeurona</code></td><td>Muestra el pincel de una neurona</td><td>Panel derecho</td></tr>
+  </table></div>
+  <p><code>dibujarCabeza</code> está en <code>animales.js</code>. La red (<code>RedCapas</code>), el entrenamiento y el esquema están en <code>comun.js</code>, y se explican en <a href="ayuda-dibujos.html#capas">la ayuda de los dibujos</a>.</p>
+</section>
+
+</main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
+</body>
+</html>

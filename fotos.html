@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red neuronal en JS — Fotos de gatos, perros y caras</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>¿Gato, perro o cara? Con fotos</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <!-- Se abre en otra pestaña para no perder lo aprendido. -->
+      <a id="btnHelp" href="ayuda-fotos.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Elige una foto. <strong>MobileNet</strong>, una red ya entrenada por Google, la resume en <strong>256 números</strong>,
+    y nuestra red (<strong>256 → 32 → 3</strong>) aprende a decidir a partir de ellos.
+  </p>
+
+  <main>
+  <div class="grid">
+    <!-- Panel izquierdo: la entrada -->
+    <div class="card">
+      <canvas id="foto" width="224" height="224" class="pizarra" style="cursor:default;"></canvas>
+      <div class="row stretch">
+        <button class="primary" id="btnSubir">Subir una foto</button>
+        <input type="file" id="archivo" accept="image/*" hidden />
+      </div>
+      <div class="fotos-muestra" id="muestras"></div>
+      <div class="preview-wrap">
+        <canvas id="resumenFoto" width="16" height="16" class="mini"></canvas>
+        <span style="font-size:0.8rem; color:#94a3b8;">Resumen de MobileNet<br/>(256 valores)</span>
+      </div>
+      <p class="nota">Tus fotos no salen de tu navegador.</p>
+    </div>
+
+    <!-- Panel derecho: respuesta y entrenamiento -->
+    <div class="card">
+      <div>Predicción:</div>
+      <div class="pred-big" id="prediccion">—</div>
+      <div id="barras"></div>
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+      <div style="font-size:0.9rem;"><strong>1. Entrenamiento rápido:</strong> estudia 180 fotos ya resumidas.</div>
+      <div class="row stretch" style="margin-top:6px;">
+        <button class="primary" id="btnBase">Cargar fotos base y entrenar</button>
+        <button id="btnReiniciar">Reiniciar red</button>
+      </div>
+      <div style="font-size:0.9rem; margin-top:14px;"><strong>2. Enseñar tus fotos:</strong> sube una y di qué es.</div>
+      <div class="botones-clase" id="botonesClase"></div>
+      <div class="status" id="estado" role="status">Red sin entrenar todavía.</div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de nuestra red en tiempo real</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona
+      </span>
+    </div>
+    <div class="vis-grid">
+      <div>
+        <canvas id="esquema"></canvas>
+        <div id="resumen"></div>
+      </div>
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neurona" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neurona"></select>
+        </div>
+        <div class="maps">
+          <figure><figcaption id="tituloFiltro">Su filtro</figcaption><canvas id="filtro" class="mapa"></canvas></figure>
+          <figure><figcaption id="tituloEfecto">Efecto de tu foto</figcaption><canvas id="efecto" class="mapa"></canvas></figure>
+        </div>
+        <div class="legend" id="datosNeurona"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lo que ve MobileNet por dentro -->
+  <div class="card" style="margin-top:16px;">
+    <strong>Lo que ve MobileNet por dentro</strong>
+    <p class="nota">Cada cuadrado es un detector pasando por toda la foto. Lo claro indica dónde ha encontrado lo que busca.</p>
+    <div id="mapas"></div>
+  </div>
+  </main>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+  <!-- TensorFlow.js ejecuta MobileNet. Versión fija y con comprobación de integridad. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" integrity="sha384-vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre" crossorigin="anonymous"></script>
+  <script src="fotos-datos.js"></script>
+  <script src="comun.js"></script>
+<script>
+/* ============================================================================
+ * 1. MOBILENET: LA RED YA ENTRENADA QUE MIRA LA FOTO
+ * ============================================================================ */
+
+// CLASES: las tres respuestas posibles.
+const CLASES = ["gato", "perro", "cara"];
+// URL_MODELO: MobileNet v1 en su versión más pequeña, publicada por Google.
+const URL_MODELO = "https://storage.googleapis.com/tfjs-models/tfjs/mobilenet_v1_0.25_224/model.json";
+// CAPAS_VISIBLES: capas de MobileNet cuyos mapas se enseñan en la página.
+const CAPAS_VISIBLES = [
+  { capa: "conv1_relu", titulo: "Capa inicial: bordes y colores" },
+  { capa: "conv_pw_3_relu", titulo: "Capa intermedia: texturas y contornos" },
+  { capa: "conv_pw_11_relu", titulo: "Capa profunda: partes del animal o de la cara" }
+];
+// mobilenet: el modelo, preparado para devolver esas capas y el resumen final.
+let mobilenet = null;
+
+/**
+ * Descarga MobileNet y la corta antes de su última capa: no interesa su
+ * respuesta (reconoce 1000 objetos), sino el resumen de 256 números que hace.
+ */
+async function cargarMobilenet() {
+  const modelo = await tf.loadLayersModel(URL_MODELO);
+  const salidas = [...CAPAS_VISIBLES.map(v => v.capa), "global_average_pooling2d_1"].map(n => modelo.getLayer(n).output);
+  mobilenet = tf.model({ inputs: modelo.inputs, outputs: salidas });
+}
+
+/**
+ * Pasa la foto por MobileNet.
+ *
+ * @param {HTMLCanvasElement} lienzo Foto de 224×224.
+ * @returns {{rasgos: number[], mapas: object[]}} rasgos = resumen de 256 valores
+ *   de 0 a 3; mapas = lo que ha detectado cada capa visible.
+ */
+function mirarFoto(lienzo) {
+  // tidy libera la memoria de los cálculos intermedios.
+  return tf.tidy(() => {
+    // Los colores pasan de 0..255 a -1..1, que es lo que espera MobileNet.
+    const imagen = tf.browser.fromPixels(lienzo).toFloat().div(127.5).sub(1).expandDims();
+    const salidas = mobilenet.predict(imagen);
+    const rasgos = Array.from(salidas.at(-1).dataSync(), v => v / 2);
+    const mapas = salidas.slice(0, -1).map(t => ({ lado: t.shape[1], canales: t.shape[3], datos: t.dataSync() }));
+    return { rasgos, mapas };
+  });
+}
+
+/* ============================================================================
+ * 2. NUESTRA RED: 256 -> 32 -> 3
+ * ============================================================================ */
+
+/**
+ * Crea nuestra red sin entrenar. No ve la foto: ve el resumen de MobileNet.
+ * @returns {RedCapas}
+ */
+function crearRed() {
+  return new RedCapas([256, 32, CLASES.length], { tasa: 0.05 });
+}
+// red: la red actual. ejemplos: { entradas, objetivo, base }.
+let red = crearRed();
+let ejemplos = [];
+
+/**
+ * Recupera los resúmenes de las fotos base. Vienen ya calculados en
+ * fotos-datos.js: un byte por valor, en base64.
+ * @returns {{entradas: number[], objetivo: number[], base: boolean}[]}
+ */
+function leerEjemplosBase() {
+  return CLASES.flatMap((clase, n) => {
+    const bytes = atob(RASGOS_BASE[clase]);
+    return Array.from({ length: bytes.length / 256 }, (_, k) => ({
+      entradas: Array.from({ length: 256 }, (_, i) => bytes.charCodeAt(k * 256 + i) / 255 * 3),
+      objetivo: unoEn(n, CLASES.length),
+      base: true
+    }));
+  });
+}
+
+/**
+ * Entrena nuestra red (MobileNet no cambia) y muestra el avance.
+ * @param {number} epocas
+ * @param {string} mensaje
+ */
+async function estudiar(epocas, mensaje) {
+  ocupado(true);
+  await entrenar(red, ejemplos, epocas, e => {
+    $("estado").textContent = `Entrenando: repaso ${e} de ${epocas}...`;
+    predecir();
+  });
+  $("estado").textContent = mensaje;
+  ocupado(false);
+  predecir();
+}
+
+/* ============================================================================
+ * 3. FOTOS Y PREDICCIÓN
+ * ============================================================================ */
+
+// foto: lienzo con la foto recortada. rasgos: su resumen, o null si no hay foto.
+const foto = $("foto");
+let rasgos = null;
+
+/**
+ * Carga una imagen, la recorta en cuadrado y la analiza.
+ * @param {string} url
+ */
+async function usarFoto(url) {
+  const imagen = new Image();
+  imagen.src = url;
+  try {
+    await imagen.decode();
+  } catch {
+    $("estado").textContent = "No se ha podido abrir esa imagen.";
+    return;
+  }
+  const lado = Math.min(imagen.width, imagen.height);
+  foto.getContext("2d").drawImage(imagen, (imagen.width - lado) / 2, (imagen.height - lado) / 2, lado, lado, 0, 0, 224, 224);
+  if (!mobilenet) return;
+  const vista = mirarFoto(foto);
+  rasgos = vista.rasgos;
+  pintarMapas(vista.mapas);
+  esquema.foco = null;
+  predecir();
+}
+
+/**
+ * Pasa el resumen de la foto por nuestra red y actualiza la página.
+ */
+function predecir() {
+  const capas = rasgos ? red.forward(rasgos) : null;
+  const probs = capas ? capas.at(-1) : CLASES.map(() => 0);
+  const mejor = probs.indexOf(Math.max(...probs));
+  $("prediccion").textContent = capas ? `${CLASES[mejor]} (${Math.round(probs[mejor] * 100)}%)` : "—";
+  pintarBarras($("barras"), CLASES.map((nombre, i) => ({ nombre, p: probs[i] })));
+  pintarGris($("resumenFoto"), rasgos ? rasgos.map(v => v / 3) : new Array(256).fill(0));
+  esquema.mostrar(capas);
+  mostrarNeurona(esquema.elegida.capa, esquema.elegida.i);
+}
+
+/**
+ * Enseña hasta ocho mapas de cada capa visible de MobileNet: los que más varían.
+ * Cada mapa señala, en claro, dónde ha encontrado lo que busca.
+ *
+ * @param {object[]} mapas Lo que devuelve mirarFoto().
+ */
+function pintarMapas(mapas) {
+  $("mapas").replaceChildren(...mapas.map(({ lado, canales, datos }, n) => {
+    const n2 = lado * lado;
+    // canal: valores de un mapa. contraste: diferencia entre su máximo y su mínimo.
+    const canal = k => Array.from({ length: n2 }, (_, p) => datos[p * canales + k]);
+    const mejores = Array.from({ length: canales }, (_, k) => {
+      const v = canal(k);
+      let max = -Infinity, min = Infinity, suma = 0;
+      for (const x of v) { max = Math.max(max, x); min = Math.min(min, x); suma += x; }
+      return { v, min, max, contraste: v.reduce((s, x) => s + (x - suma / n2) ** 2, 0) };
+    }).filter(m => m.max > m.min).sort((a, b) => b.contraste - a.contraste).slice(0, 8);
+
+    const bloque = document.createElement("div");
+    bloque.innerHTML = `<div class="nota">${CAPAS_VISIBLES[n].titulo} (${canales} mapas de ${lado}×${lado})</div><div class="tira"></div>`;
+    for (const m of mejores) {
+      const lienzo = document.createElement("canvas");
+      pintarGris(lienzo, m.v.map(x => (x - m.min) / (m.max - m.min || 1)));
+      bloque.lastChild.appendChild(lienzo);
+    }
+    return bloque;
+  }));
+}
+
+/* ============================================================================
+ * 4. INTERFAZ
+ * ============================================================================ */
+
+/**
+ * Muestra a qué rasgos de MobileNet atiende una neurona de nuestra red.
+ * @param {number} capa
+ * @param {number} i
+ */
+function mostrarNeurona(capa, i) {
+  $("neurona").value = `${capa}-${i}`;
+  pintarConSigno($("filtro"), red.pesos[0][i]);
+  pintarConSigno($("efecto"), red.pesos[0][i].map((p, k) => (rasgos ? p * rasgos[k] : 0)));
+  const act = esquema.capas ? ` · activación: ${Math.round(esquema.capas[1][i] * 100)}%` : "";
+  $("datosNeurona").textContent = `Oculta #${i}${act} · sesgo: ${red.sesgos[0][i].toFixed(2)}`;
+}
+
+// esquema: dibujo de nuestra red. La entrada es la foto; por dentro recibe su resumen.
+const esquema = new Esquema({
+  canvas: $("esquema"), resumen: $("resumen"), red: () => red,
+  entrada: {
+    titulo: "Foto y resumen",
+    pintar: (c, x, y, lado) => {
+      c.drawImage(foto, x, y, lado, lado);
+      c.imageSmoothingEnabled = false;
+      c.drawImage($("resumenFoto"), x + lado * 0.55, y + lado * 0.55, lado * 0.45, lado * 0.45);
+      c.imageSmoothingEnabled = true;
+    }
+  },
+  salida: { titulo: "Salida", lista: () => CLASES.map((_, i) => i) },
+  nombreSalida: i => CLASES[i],
+  alElegir: mostrarNeurona,
+  vacio: "Elige una foto para ver qué neuronas deciden."
+});
+prepararSelector($("neurona"), esquema);
+
+// Fotos de muestra: la red no las ha estudiado.
+FOTOS_MUESTRA.forEach(({ nombre, datos }) => {
+  const boton = document.createElement("button");
+  boton.innerHTML = `<img src="${datos}" alt="${nombre}" />`;
+  boton.onclick = () => usarFoto(datos);
+  $("muestras").appendChild(boton);
+});
+$("btnSubir").onclick = () => $("archivo").click();
+$("archivo").onchange = async () => {
+  const archivo = $("archivo").files[0];
+  if (!archivo) return;
+  // La foto se lee en el navegador: no se envía a ningún sitio.
+  const url = URL.createObjectURL(archivo);
+  await usarFoto(url);
+  URL.revokeObjectURL(url);
+  $("archivo").value = "";
+};
+$("btnBase").onclick = () => {
+  ejemplos = [...leerEjemplosBase(), ...ejemplos.filter(e => !e.base)];
+  estudiar(30, `¡Listo! Red entrenada con ${ejemplos.length} fotos.`);
+};
+CLASES.forEach((clase, n) => {
+  const boton = document.createElement("button");
+  boton.textContent = `Es ${n === 2 ? "una" : "un"} ${clase}`;
+  boton.onclick = () => {
+    if (!rasgos) { $("estado").textContent = "Elige una foto primero."; return; }
+    ejemplos.push({ entradas: rasgos, objetivo: unoEn(n, CLASES.length), base: false });
+    estudiar(15, `¡Aprendido! Añadido "${clase}". Fotos: ${ejemplos.length}.`);
+  };
+  $("botonesClase").appendChild(boton);
+});
+$("btnReiniciar").onclick = () => {
+  red = crearRed();
+  ejemplos = [];
+  esquema.foco = null;
+  $("estado").textContent = "Red reiniciada desde cero.";
+  predecir();
+};
+
+predecir();
+// Al abrir la página se descarga MobileNet y se analiza la primera foto.
+ocupado(true);
+$("estado").textContent = "Descargando MobileNet (unos 2 MB)...";
+(async () => {
+  try {
+    await cargarMobilenet();
+    ocupado(false);
+    $("estado").textContent = "MobileNet lista. Nuestra red está sin entrenar todavía.";
+    await usarFoto(FOTOS_MUESTRA[0].datos);
+  } catch (error) {
+    console.error(error);
+    $("estado").textContent = "No se ha podido descargar MobileNet. Este ejemplo necesita conexión a internet: recarga la página para reintentarlo.";
+  }
+})();
+</script>
+</body>
+</html>
