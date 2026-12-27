@@ -597,6 +597,19 @@ runPrediction();</code></pre>
     <li>No hay cero romano: si no le enseñas ninguno, casi nunca responderá 0.</li>
   </ul>
   <p>Ese 98 % es sobre el mismo dibujo que acaba de estudiar. Para saber si ha aprendido de verdad, borra, dibuja otro IV algo distinto y mira si acierta <strong>antes</strong> de pulsar nada. Conviene enseñarle varias versiones de cada número, sobre todo de las parejas que confunda.</p>
+
+  <h3>La prueba: dibujos que no ha estudiado</h3>
+  <p>Con esa misma red se dibujan un IV y un III nuevos, <strong>sin pulsar ningún botón de enseñar</strong>. Se nota en el mensaje de abajo, que sigue en 11 ejemplos.</p>
+  <figure>
+    <img src="capturas/romano-prueba-iv.webp" width="996" height="572" alt="Un IV nuevo, sin barras: la red responde 4 con un 98 %" loading="lazy" />
+    <figcaption>Un IV sin barras arriba y abajo, con las letras separadas. Acierta con un 98 %, aunque es muy distinto del que se le acababa de enseñar.</figcaption>
+  </figure>
+  <figure>
+    <img src="capturas/romano-prueba-iii.webp" width="996" height="572" alt="Un III nuevo: la red responde 3 con un 72 %, con un 16 % para el 4 y un 10 % para el 1" loading="lazy" />
+    <figcaption>Un III. También acierta, pero duda: 72 % para el 3, 16 % para el 4 y 10 % para el 1. Los tres empiezan con un palo vertical a la izquierda.</figcaption>
+  </figure>
+  <p>Acertar con dibujos nuevos se llama <strong>generalizar</strong>, y es el objetivo de todo entrenamiento: no repetir de memoria los ejemplos, sino aprovechar lo que tienen en común.</p>
+  <p>Aun así, dos aciertos no bastan para saber cuánto falla. Para medirlo, dibuja unas cinco versiones nuevas de cada número, sin enseñárselas, y apunta cuántas acierta. Después refuerza las que peor salgan. Las parejas más difíciles serán probablemente II y III, IV y VI, y VII y VIII.</p>
 </section>
 
 <section id="ver">
@@ -794,6 +807,7 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
     <tr><td><strong>Capa oculta</strong></td><td>Neuronas situadas entre la entrada y la salida.</td></tr>
     <tr><td><strong>Dataset</strong></td><td>Conjunto de ejemplos con su respuesta correcta.</td></tr>
     <tr><td><strong>Época</strong></td><td>Un repaso completo de todos los ejemplos.</td></tr>
+    <tr><td><strong>Generalizar</strong></td><td>Acertar con dibujos que no estaban entre los ejemplos.</td></tr>
     <tr><td><strong>Peso</strong></td><td>Importancia, positiva o negativa, de una entrada para una neurona.</td></tr>
     <tr><td><strong>Sesgo</strong></td><td>Cantidad fija que una neurona suma siempre.</td></tr>
     <tr><td><strong>Softmax</strong></td><td>Función que convierte puntuaciones en probabilidades.</td></tr>
