@@ -640,6 +640,24 @@ paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] 
   </ul>
   <p>Compruébalo: borra la pizarra y el filtro seguirá igual, pero el efecto quedará en negro. Vuelve a dibujar y mira el porcentaje de activación.</p>
   <p>La red no conoce los números romanos, así que elegirá la cifra del 0 al 9 que más encaje con esos trazos. Puedes enseñárselo: dibuja el II y pulsa el botón <strong>2</strong>. Lo aprenderá como otra forma de escribir el 2, aunque quizá necesite varios ejemplos.</p>
+
+  <h3>¿Por qué una neurona marca un 7 % si la red está segura al 99 %?</h3>
+  <p>Porque son porcentajes de cosas distintas:</p>
+  <ul>
+    <li><strong>La predicción</strong> es la conclusión de toda la red. Compara los diez dígitos y entre todos suman 100 %.</li>
+    <li><strong>La activación</strong> es cuánto se ha encendido una neurona con tu dibujo. No es su confianza en la respuesta, y las 32 no tienen por qué parecerse ni sumar 100 %.</li>
+  </ul>
+  <p>Cada neurona tiene su filtro, así que el mismo trazo enciende a unas y apaga a otras. Estas son cuatro de las 32 con nuestro 3, que la red reconoce con un 99,8 %:</p>
+  <div class="scroll"><table>
+    <tr><th>Neurona</th><th class="n">Activación</th><th class="n">Puntos para el 3</th><th>Qué ocurre</th></tr>
+    <tr><td>#8</td><td class="n">95 %</td><td class="n pos">+1,59</td><td>Muy encendida y a favor</td></tr>
+    <tr><td>#14</td><td class="n">87 %</td><td class="n pos">+1,38</td><td>Muy encendida y a favor</td></tr>
+    <tr><td>#11</td><td class="n">77 %</td><td class="n neg">−0,23</td><td>Encendida, pero en contra</td></tr>
+    <tr><td>#16</td><td class="n">21 %</td><td class="n neg">−0,36</td><td>Poco encendida, pero su peso en contra es grande</td></tr>
+  </table></div>
+  <p>Una activación alta no significa «voto por el 3»: la #11 está al 77 % y le resta puntos. Lo que cuenta es activación × peso, sumado entre todas. Después, softmax convierte una ventaja de pocos puntos en un porcentaje altísimo.</p>
+  <p>Que sean distintas es bueno. Si todas se encendieran igual con cualquier dibujo, la red no podría diferenciar un 1 de un 8. Lo que identifica a cada dígito es la combinación de encendidas y apagadas.</p>
+  <div class="ui"><p><strong>En la pantalla.</strong> Para saber quién ha decidido, no mires una neurona suelta: toca el dígito ganador en la columna «Salida» <span class="num">6</span> y lee debajo cuáles suman y cuáles restan <span class="num">7</span>. Mira también el mensaje «Dataset»: con solo unos pocos ejemplos, un 99 % es poco fiable.</p></div>
 </section>
 
 <section id="interfaz">
