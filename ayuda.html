@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo funciona la red neuronal, paso a paso</title>
+  <style>
+    /* Mismos colores que index.html, para que las capturas y el texto formen un conjunto. */
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --line: #334155; --text: #e2e8f0; --soft: #a3b1c6;
+      --blue: #38bdf8; --red: #f87171; --green: #4ade80; --pink: #e879c9; --yellow: #facc15;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body {
+      margin: 0 auto; max-width: 1120px; padding: 24px 20px 80px;
+      background: var(--bg); color: var(--text);
+      font: 1.03rem/1.65 system-ui, -apple-system, sans-serif;
+      display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 0 48px;
+    }
+    header, main { grid-column: 2; min-width: 0; max-width: 780px; }
+    /* Índice: acompaña a la lectura en pantallas anchas. */
+    nav { grid-column: 1; grid-row: 1 / span 2; }
+    .toc { position: sticky; top: 24px; font-size: 0.9rem; line-height: 1.4; }
+    .toc ol { list-style: none; margin: 14px 0 0; padding: 0; }
+    .toc li a { display: block; padding: 5px 0; color: var(--soft); text-decoration: none; }
+    .toc li a:hover { color: var(--text); text-decoration: underline; }
+    a { color: #7dd3fc; }
+    a:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; border-radius: 3px; }
+    .back { font-weight: 600; }
+    h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.15; margin: 0 0 14px; text-wrap: balance; }
+    h2 { font-size: 1.55rem; line-height: 1.25; margin: 0 0 14px; text-wrap: balance; }
+    h3 { font-size: 1.12rem; line-height: 1.35; margin: 34px 0 8px; color: #7dd3fc; }
+    section { margin-top: 72px; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 24px; }
+    li { margin-bottom: 6px; }
+    .lead { font-size: 1.12rem; color: var(--soft); }
+    code { font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #bae6fd; overflow-wrap: break-word; }
+    /* Fragmentos copiados de index.html. Los comentarios van más apagados que el código. */
+    pre {
+      margin: 0 0 16px; padding: 14px 16px; overflow-x: auto;
+      background: #0a1020; border: 1px solid var(--line); border-radius: 8px;
+      line-height: 1.55; font-size: 0.88rem; tab-size: 2;
+    }
+    pre code { font-size: inherit; color: #e2e8f0; overflow-wrap: normal; font-variant-ligatures: none; }
+    pre .k { color: #8c9db5; }
+    figure { margin: 22px 0 26px; }
+    figure img { display: block; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+    figcaption { margin-top: 8px; font-size: 0.9rem; line-height: 1.5; color: var(--soft); }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .side { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 26px; align-items: start; }
+    .side figure { margin: 4px 0 16px; }
+    /* Recuadro que conecta el código con lo que se ve en la aplicación. */
+    .ui { background: var(--panel); border-radius: 10px; padding: 14px 18px; margin: 0 0 20px; }
+    .ui strong:first-child { color: var(--yellow); }
+    .ui p:last-child { margin-bottom: 0; }
+    .formula { font: 1.02rem/1.6 ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border-radius: 8px; padding: 12px 16px; overflow-x: auto; margin: 0 0 16px; }
+    .scroll { overflow-x: auto; margin: 0 0 20px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.92rem; line-height: 1.45; }
+    th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--soft); font-weight: 600; }
+    .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    /* Barras dentro de las tablas. */
+    .b { display: block; height: 10px; border-radius: 3px; background: var(--blue); min-width: 1px; margin-top: 5px; }
+    .b.g { background: #22c55e; } .b.r { background: var(--red); }
+    .num { display: inline-block; min-width: 24px; height: 24px; border-radius: 12px; background: var(--yellow); color: #0f172a; font: 700 0.85rem/24px system-ui, sans-serif; text-align: center; }
+    .pos { color: var(--blue); } .neg { color: var(--red); } .on { color: var(--green); } .off { color: var(--pink); } .sel { color: var(--yellow); }
+    /* Los 256 valores del ejemplo. */
+    .grid16 { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); width: 100%; min-width: 560px; border: 1px solid var(--line); }
+    .grid16 span { aspect-ratio: 1; display: grid; place-items: center; font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+    svg { display: block; width: 100%; min-width: 620px; height: auto; }
+    svg text { font-family: system-ui, sans-serif; fill: var(--text); font-size: 14px; }
+    svg .s { fill: var(--soft); font-size: 13px; }
+    @media (max-width: 860px) {
+      body { display: block; padding: 18px 16px 60px; }
+      .toc { position: static; margin-bottom: 32px; }
+      .toc ol { columns: 2; column-gap: 24px; }
+      section { margin-top: 56px; }
+    }
+    @media (max-width: 560px) {
+      .pair, .side { grid-template-columns: 1fr; }
+      .side img { max-width: 240px; }
+    }
+  </style>
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="index.html">← Ir a la aplicación</a>
+    <ol>
+      <li><a href="#mapa">La pantalla y su código</a></li>
+      <li><a href="#idea">1. Qué es una red neuronal</a></li>
+      <li><a href="#entrada">2. Del dibujo a 256 números</a></li>
+      <li><a href="#red">3. Crear la red</a></li>
+      <li><a href="#predecir">4. Predecir</a></li>
+      <li><a href="#aprender">5. Aprender de un ejemplo</a></li>
+      <li><a href="#entrenar">6. Entrenar con 300 ejemplos</a></li>
+      <li><a href="#ensenar">7. Enseñarle tu letra</a></li>
+      <li><a href="#ver">8. Ver la red por dentro</a></li>
+      <li><a href="#interfaz">9. Botones y predicción en vivo</a></li>
+      <li><a href="#probar">10. Experimentos y límites</a></li>
+      <li><a href="#indice">Todas las funciones</a></li>
+      <li><a href="#glosario">Glosario</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo funciona una red neuronal que lee números</h1>
+  <p class="lead">Dibujas un 3 y la página responde «3». Este tutorial sigue ese dibujo por todo el código: cómo se convierte en números, cómo decide la red y cómo ha aprendido a decidir.</p>
+  <p>No hace falta saber JavaScript. Cada fragmento de código es una copia exacta de <code>index.html</code> y viene explicado con palabras. Si no sabes programar, puedes saltarte el código y seguir el texto. Lo ideal es tener <a href="index.html" target="_blank">la aplicación abierta</a> al lado e ir probando.</p>
+</header>
+
+<main>
+
+<section id="mapa">
+  <h2>La pantalla y su código</h2>
+  <p>Esta es la aplicación ya entrenada, después de dibujar un 3. Los números amarillos señalan cada parte; la tabla dice qué código hay detrás y dónde se explica.</p>
+  <figure>
+    <img src="capturas/panoramica.webp" width="1060" height="1352" alt="La aplicación completa con un 3 dibujado y ocho zonas numeradas" />
+  </figure>
+  <div class="scroll"><table>
+    <tr><th></th><th>Qué ves</th><th>Qué función lo hace</th><th>Apartado</th></tr>
+    <tr><td><span class="num">1</span></td><td>Pizarra donde dibujas</td><td><code>startDraw</code>, <code>moveDraw</code>, <code>endDraw</code></td><td><a href="#entrada">2</a></td></tr>
+    <tr><td><span class="num">2</span></td><td>Lo que recibe la red: 16×16 píxeles</td><td><code>canvasToCenteredGrid</code></td><td><a href="#entrada">2</a></td></tr>
+    <tr><td><span class="num">3</span></td><td>Respuesta y probabilidades</td><td><code>forward</code>, <code>runPrediction</code></td><td><a href="#predecir">4</a></td></tr>
+    <tr><td><span class="num">4</span></td><td>Entrenar y reiniciar</td><td><code>generateBaseDataset</code>, <code>trainEpochs</code></td><td><a href="#entrenar">6</a></td></tr>
+    <tr><td><span class="num">5</span></td><td>Botones para corregirla</td><td><code>train</code></td><td><a href="#ensenar">7</a></td></tr>
+    <tr><td><span class="num">6</span></td><td>Esquema de la red</td><td><code>drawNetwork</code></td><td><a href="#ver">8</a></td></tr>
+    <tr><td><span class="num">7</span></td><td>Qué neuronas han decidido</td><td><code>drawExplanation</code></td><td><a href="#ver">8</a></td></tr>
+    <tr><td><span class="num">8</span></td><td>En qué se fija una neurona</td><td><code>drawNeuronFilter</code></td><td><a href="#ver">8</a></td></tr>
+  </table></div>
+</section>
+
+<section id="idea">
+  <h2>1. Qué es una red neuronal</h2>
+  <p>Piensa en cómo describirías un 3 con reglas: «dos curvas abiertas a la izquierda». Ahora escribe esa regla para que valga con cualquier letra, torcida, gorda o deprisa. Es casi imposible.</p>
+  <p>Una red neuronal evita las reglas. Es una cuenta muy larga, con miles de números ajustables. Se le enseñan ejemplos resueltos y, cada vez que falla, esos números se corrigen un poco. Tras muchas correcciones, la cuenta da la respuesta buena.</p>
+
+  <h3>La pieza básica: una neurona</h3>
+  <p>Una neurona recibe varios números y devuelve uno. Hace tres cosas:</p>
+  <ol>
+    <li>Multiplica cada entrada por su <strong>peso</strong>, que dice cuánto importa esa entrada. Un peso positivo empuja a favor; uno negativo, en contra.</li>
+    <li>Suma todos los resultados y añade el <strong>sesgo</strong>, una cantidad fija propia de la neurona.</li>
+    <li>Pasa el total por una <strong>función de activación</strong>, que lo convierte en un valor manejable.</li>
+  </ol>
+  <div class="formula">salida = activación( entrada₁ × peso₁ + entrada₂ × peso₂ + … + sesgo )</div>
+
+  <h3>Muchas neuronas en capas</h3>
+  <p>Esta red tiene dos capas de neuronas. La primera mira los píxeles; la segunda mira a la primera.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 760 218" role="img" aria-label="Recorrido: dibujo, 256 píxeles, 32 neuronas ocultas y 10 salidas">
+      <defs><marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a3b1c6"/></marker></defs>
+      <g fill="#1e293b" stroke="#475569">
+        <rect x="4" y="50" width="130" height="80" rx="8"/><rect x="212" y="50" width="130" height="80" rx="8"/>
+        <rect x="420" y="50" width="130" height="80" rx="8"/><rect x="628" y="50" width="128" height="80" rx="8"/>
+      </g>
+      <g stroke="#a3b1c6" stroke-width="1.5" marker-end="url(#fl)"><path d="M138 90H206"/><path d="M346 90H414"/><path d="M554 90H622"/></g>
+      <g text-anchor="middle">
+        <text x="69" y="86" font-weight="600">Tu dibujo</text><text x="69" y="108" class="s">264×264</text>
+        <text x="277" y="86" font-weight="600">Entrada</text><text x="277" y="108" class="s">256 píxeles</text>
+        <text x="485" y="86" font-weight="600">Capa oculta</text><text x="485" y="108" class="s">32 neuronas</text>
+        <text x="692" y="86" font-weight="600">Salida</text><text x="692" y="108" class="s">10 dígitos</text>
+        <text x="172" y="36" class="s">recortar y reducir</text><text x="380" y="36" class="s">8.192 pesos</text><text x="588" y="36" class="s">320 pesos</text>
+        <text x="172" y="156" class="s">canvasToCenteredGrid</text><text x="484" y="156" class="s">forward</text>
+        <text x="484" y="204" style="fill:#facc15">train: corrige los pesos de derecha a izquierda</text>
+      </g>
+      <path d="M692 134V180H277V138" fill="none" stroke="#facc15" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fl)"/>
+    </svg>
+    </div>
+    <figcaption>Predecir es ir de izquierda a derecha. Aprender es volver de derecha a izquierda corrigiendo.</figcaption>
+  </figure>
+  <p>La capa del medio se llama <strong>oculta</strong> porque nadie le dice qué debe detectar: lo descubre sola durante el entrenamiento.</p>
+</section>
+
+<section id="entrada">
+  <h2>2. Del dibujo a 256 números</h2>
+  <p>Una red solo entiende números, así que el primer trabajo es traducir tu trazo.</p>
+
+  <h3>Dibujar en la pizarra</h3>
+  <p>Cuatro funciones se reparten el dibujo:</p>
+  <ul>
+    <li><code>getPos</code> traduce la posición del ratón o del dedo a coordenadas de la pizarra. La pizarra tiene 264×264 píxeles, aunque en tu pantalla se vea más pequeña.</li>
+    <li><code>startDraw</code> se ejecuta al pulsar: pinta un punto redondo y empieza un trazo.</li>
+    <li><code>moveDraw</code> se ejecuta al mover: alarga el trazo hasta la nueva posición.</li>
+    <li><code>endDraw</code> se ejecuta al soltar: termina el trazo.</li>
+  </ul>
+  <p>Las tres últimas piden además una nueva predicción con <code>scheduleLivePrediction()</code>. Por eso la respuesta cambia mientras dibujas.</p>
+  <pre tabindex="0"><code>function moveDraw(e) {
+  if (!drawing) return;
+  if (e.cancelable) e.preventDefault();
+  <span class="k">// p: nuevo punto del trazo.</span>
+  const p = getPos(e);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+  scheduleLivePrediction();
+}</code></pre>
+  <p>El pincel es grueso a propósito (<code>ctx.lineWidth = 26</code>): un trazo fino desaparecería al reducir la imagen.</p>
+
+  <h3>Recortar, centrar y reducir</h3>
+  <div class="side">
+    <figure>
+      <img src="capturas/pizarra.webp" width="300" height="448" alt="Un 3 pequeño dibujado en una esquina y, debajo, la miniatura con el 3 grande y centrado" loading="lazy" />
+    </figure>
+    <div>
+      <p>Aquí el 3 es pequeño y está en una esquina. En la miniatura aparece grande y centrado. Lo hace <code>canvasToCenteredGrid</code>, y es una ayuda enorme: la red no tiene que aprender que un 3 arriba y un 3 abajo son el mismo número.</p>
+      <p>Trabaja en cuatro pasos:</p>
+      <ol>
+        <li>Busca el rectángulo que encierra lo dibujado.</li>
+        <li>Calcula cuánto hay que reducirlo.</li>
+        <li>Lo copia, centrado, en una imagen de 16×16.</li>
+        <li>Lee el brillo de cada píxel como un número de 0 a 1.</li>
+      </ol>
+    </div>
+  </div>
+  <p><strong>Paso 1.</strong> Recorre todos los píxeles y se queda con los extremos de los que están pintados:</p>
+  <pre tabindex="0"><code>let minX = w, minY = h, maxX = -1, maxY = -1;
+for (let y = 0; y &lt; h; y++) {
+  for (let x = 0; x &lt; w; x++) {
+    <span class="k">// Basta con mirar el canal rojo, porque la imagen es en blanco y negro.</span>
+    <span class="k">// El umbral 25 descarta los píxeles casi negros.</span>
+    if (data[(y * w + x) * 4] &gt; 25) {
+      if (x &lt; minX) minX = x;
+      if (y &lt; minY) minY = y;
+      if (x &gt; maxX) maxX = x;
+      if (y &gt; maxY) maxY = y;
+    }
+  }
+}</code></pre>
+  <p><strong>Paso 2.</strong> Deja 2 píxeles de margen por lado, así que quedan 12 para el número. De las dos reducciones posibles, a lo ancho y a lo alto, elige la menor, para que quepa entero sin deformarse:</p>
+  <pre tabindex="0"><code>const pad = 2;
+<span class="k">// targetSize: espacio disponible para el número (16 - 2 - 2 = 12).</span>
+const targetSize = GRID - pad * 2;
+<span class="k">// scale: factor de reducción. Se usa el menor para que quepa sin deformarse.</span>
+const scale = Math.min(targetSize / boxW, targetSize / boxH);</code></pre>
+  <p><strong>Pasos 3 y 4.</strong> Copia el recorte ya reducido y convierte cada brillo, que va de 0 a 255, en un valor de 0 a 1:</p>
+  <pre tabindex="0"><code>pCtx.drawImage(sourceCanvas, minX, minY, boxW, boxH, offsetX, offsetY, drawW, drawH);
+
+<span class="k">// outData: píxeles RGBA de la miniatura resultante.</span>
+const outData = pCtx.getImageData(0, 0, GRID, GRID).data;
+<span class="k">// inputs: canal rojo de cada píxel, pasado de 0..255 a 0..1.</span>
+const inputs = new Array(INPUT_SIZE);
+for (let i = 0; i &lt; INPUT_SIZE; i++) {
+  inputs[i] = outData[i * 4] / 255;
+}
+return inputs;</code></pre>
+  <p>El resultado, para el 3 de la primera captura, son estos 256 números. Los huecos son ceros. <strong>Esto es todo lo que la red sabe de tu dibujo.</strong></p>
+  <div class="scroll"><div class="grid16" role="img" aria-label="Cuadrícula de 16 por 16 valores que forma un 3"><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(56,56,56);color:#fff">0,22</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(10,10,10);color:#fff">0,04</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(212,212,212);color:#000">0,83</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(250,250,250);color:#000">0,98</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(255,255,255);color:#000">1</span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span><span style="background:rgb(0,0,0);color:#fff"></span></div></div>
+  <div class="ui"><p><strong>En la pantalla.</strong> La miniatura «Entrada real centrada» <span class="num">2</span> no es un adorno: es la imagen de la que se leen esos números. Dibuja el mismo dígito grande, pequeño o en una esquina y verás que apenas cambia.</p></div>
+  <p>Dos atajos completan el bloque. <code>getInputsFromBoard</code> aplica la conversión a la pizarra y devuelve los 256 valores. <code>updatePreview</code> hace lo mismo solo para repintar la miniatura. Y <code>clearBoard</code> pinta ambas de negro.</p>
+</section>
+
+<section id="red">
+  <h2>3. Crear la red</h2>
+  <p>El tamaño de la red lo fijan cuatro constantes:</p>
+  <pre tabindex="0"><code>const GRID = 16;
+<span class="k">// Número de entradas: un valor de brillo por píxel.</span>
+const INPUT_SIZE = GRID * GRID; <span class="k">// 256</span>
+<span class="k">// Número de neuronas ocultas. Más neuronas = más capacidad, pero más cálculo.</span>
+const HIDDEN_SIZE = 32;
+<span class="k">// Número de salidas: una por cada dígito del 0 al 9.</span>
+const OUTPUT_SIZE = 10;</code></pre>
+  <p>La clase <code>NeuralNetwork</code> guarda la red. Su <code>constructor</code> prepara cuatro listas de números:</p>
+  <pre tabindex="0"><code><span class="k">// Pesos entrada -&gt; oculta: wIH[h][i] conecta el píxel i con la oculta h (32×256).</span>
+this.wIH = Array.from({ length: hiddenSize }, () =&gt;
+  Array.from({ length: inputSize }, () =&gt; randWeight(0.35))
+);
+<span class="k">// Sesgo de cada oculta: valor que se suma siempre, sea cual sea la entrada.</span>
+this.bH = Array.from({ length: hiddenSize }, () =&gt; randWeight(0.1));
+
+<span class="k">// Pesos oculta -&gt; salida: wHO[o][h] conecta la oculta h con la salida o (10×32).</span>
+this.wHO = Array.from({ length: outputSize }, () =&gt;
+  Array.from({ length: hiddenSize }, () =&gt; randWeight(0.35))
+);
+<span class="k">// Sesgo de cada neurona de salida.</span>
+this.bO = Array.from({ length: outputSize }, () =&gt; randWeight(0.1));</code></pre>
+  <div class="scroll"><table>
+    <tr><th>Nombre</th><th>Qué guarda</th><th class="n">Cantidad</th></tr>
+    <tr><td><code>wIH</code></td><td>Pesos de los píxeles a las neuronas ocultas</td><td class="n">256 × 32 = 8.192</td></tr>
+    <tr><td><code>bH</code></td><td>Sesgo de cada neurona oculta</td><td class="n">32</td></tr>
+    <tr><td><code>wHO</code></td><td>Pesos de las ocultas a los dígitos</td><td class="n">32 × 10 = 320</td></tr>
+    <tr><td><code>bO</code></td><td>Sesgo de cada dígito</td><td class="n">10</td></tr>
+    <tr><td><strong>Total</strong></td><td>Todo lo que la red puede aprender</td><td class="n"><strong>8.554</strong></td></tr>
+  </table></div>
+  <p>Al principio esos valores son aleatorios; los da <code>randWeight</code>. Si empezaran iguales, todas las neuronas ocultas calcularían lo mismo, recibirían la misma corrección y nunca se diferenciarían.</p>
+  <figure>
+    <img src="capturas/sin-entrenar.webp" width="678" height="558" alt="Red sin entrenar: responde 7 con un 19 % ante un 3 dibujado" loading="lazy" />
+    <figcaption>El mismo 3, antes de entrenar. Las probabilidades están repartidas y la red contesta 7 con un 19 %: está adivinando.</figcaption>
+  </figure>
+  <div class="ui"><p><strong>En la pantalla.</strong> Al abrir la página ya existe una red, pero con números al azar. <strong>Reiniciar red</strong> crea otra igual de ignorante.</p></div>
+</section>
+
+<section id="predecir">
+  <h2>4. Predecir</h2>
+  <p>El método <code>forward</code> recibe los 256 números y devuelve la probabilidad de cada dígito. Lo seguimos con valores reales: los del 3 de la primera captura, con la red ya entrenada.</p>
+
+  <h3>Paso 1: las 32 neuronas ocultas miran el dibujo</h3>
+  <pre tabindex="0"><code>const hidden = new Array(this.hiddenSize);
+for (let h = 0; h &lt; this.hiddenSize; h++) {
+  <span class="k">// sum: acumulador; empieza en el sesgo y suma cada píxel por su peso.</span>
+  let sum = this.bH[h];
+  for (let i = 0; i &lt; this.inputSize; i++) {
+    sum += inputs[i] * this.wIH[h][i];
+  }
+  hidden[h] = sigmoid(sum);
+}</code></pre>
+  <p>Cada neurona empieza con su sesgo y suma cada píxel multiplicado por su peso. Un píxel negro vale 0 y no aporta nada: solo cuentan los que has pintado.</p>
+  <p>La suma puede dar cualquier número. La función <code>sigmoid</code> la comprime entre 0 («no veo lo mío») y 1 («lo veo clarísimo»):</p>
+  <pre tabindex="0"><code>function sigmoid(x) {
+  return 1 / (1 + Math.exp(-x));
+}</code></pre>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 700 250" role="img" aria-label="Curva sigmoide con el punto de la neurona 8: suma 2,97 y activación 0,95">
+      <g stroke="#334155"><path d="M60 30H680M60 115H680M60 200H680"/><path d="M370 30V200" stroke-dasharray="4 4"/></g>
+      <g class="s" text-anchor="end"><text class="s" x="50" y="35">1</text><text class="s" x="50" y="120">0,5</text><text class="s" x="50" y="205">0</text></g>
+      <g text-anchor="middle"><text class="s" x="70" y="224">−6</text><text class="s" x="220" y="224">−3</text><text class="s" x="370" y="224">0</text><text class="s" x="520" y="224">3</text><text class="s" x="670" y="224">6</text><text class="s" x="370" y="245">suma de la neurona</text></g>
+      <path d="M70.0 199.6L82.5 199.5L95.0 199.3L107.5 199.1L120.0 198.9L132.5 198.5L145.0 198.1L157.5 197.6L170.0 196.9L182.5 196.1L195.0 195.0L207.5 193.7L220.0 191.9L232.5 189.8L245.0 187.1L257.5 183.8L270.0 179.7L282.5 174.8L295.0 169.0L307.5 162.1L320.0 154.3L332.5 145.5L345.0 135.8L357.5 125.6L370.0 115.0L382.5 104.4L395.0 94.2L407.5 84.5L420.0 75.7L432.5 67.9L445.0 61.0L457.5 55.2L470.0 50.3L482.5 46.2L495.0 42.9L507.5 40.2L520.0 38.1L532.5 36.3L545.0 35.0L557.5 33.9L570.0 33.1L582.5 32.4L595.0 31.9L607.5 31.5L620.0 31.1L632.5 30.9L645.0 30.7L657.5 30.5L670.0 30.4" fill="none" stroke="#38bdf8" stroke-width="3"/>
+      <circle cx="518.5" cy="38.3" r="6" fill="#facc15"/><text x="598" y="70" text-anchor="middle" style="fill:#facc15">Oculta #8: 2,97 → 0,95</text>
+    </svg></div>
+    <figcaption>La sigmoide. En nuestro ejemplo, la neurona oculta #8 suma 2,97 y se activa al 95 %.</figcaption>
+  </figure>
+
+  <h3>Paso 2: cada dígito cuenta sus puntos</h3>
+  <p>Las neuronas de salida repiten la operación, pero sus entradas son las 32 activaciones. El total es una puntuación, que en el código se llama <code>logits</code>:</p>
+  <pre tabindex="0"><code>const logits = new Array(this.outputSize);
+for (let o = 0; o &lt; this.outputSize; o++) {
+  <span class="k">// sum: igual que antes, pero ahora las entradas son las neuronas ocultas.</span>
+  let sum = this.bO[o];
+  for (let h = 0; h &lt; this.hiddenSize; h++) {
+    sum += hidden[h] * this.wHO[o][h];
+  }
+  logits[o] = sum;
+}</code></pre>
+  <p>Esto es lo que recibe el dígito 3 en nuestro ejemplo:</p>
+  <div class="scroll"><table>
+    <tr><th>Neurona oculta</th><th class="n">Activación</th><th class="n">Peso hacia el 3</th><th class="n">Puntos</th></tr>
+    <tr><td>#8</td><td class="n">0,951</td><td class="n">1,673</td><td class="n pos">+1,59</td></tr>
+    <tr><td>#14</td><td class="n">0,871</td><td class="n">1,590</td><td class="n pos">+1,38</td></tr>
+    <tr><td>#26</td><td class="n">0,799</td><td class="n">1,552</td><td class="n pos">+1,24</td></tr>
+    <tr><td>#16</td><td class="n">0,209</td><td class="n">−1,726</td><td class="n neg">−0,36</td></tr>
+    <tr><td colspan="3">Las otras 28 neuronas y el sesgo</td><td class="n">+6,48</td></tr>
+    <tr><td colspan="3"><strong>Puntuación del 3</strong></td><td class="n"><strong>10,33</strong></td></tr>
+  </table></div>
+  <p>Fíjate en la #16: su peso es el más fuerte de la tabla, pero con este dibujo se activa poco (21 %) y apenas resta. Lo que cuenta es <strong>activación × peso</strong>, no el peso solo.</p>
+
+  <h3>Paso 3: de puntos a probabilidades</h3>
+  <p>Las puntuaciones pueden ser negativas y no suman nada concreto. <code>softmax</code> las convierte en diez porcentajes que suman 100:</p>
+  <pre tabindex="0"><code>function softmax(logits) {
+  <span class="k">// max: puntuación más alta. Restarla no altera el resultado y evita que</span>
+  <span class="k">// Math.exp desborde a Infinity con números grandes.</span>
+  const max = Math.max(...logits);
+  <span class="k">// exps: exponencial de cada puntuación; todas positivas, y realza las mayores.</span>
+  const exps = logits.map(v =&gt; Math.exp(v - max));
+  <span class="k">// sum: total por el que se divide para que las probabilidades sumen 1.</span>
+  const sum = exps.reduce((a, b) =&gt; a + b, 0);
+  return exps.map(v =&gt; v / sum);
+}</code></pre>
+  <p>Usa la exponencial, que exagera las diferencias: una ventaja de pocos puntos se convierte en una mayoría aplastante.</p>
+  <div class="scroll"><table>
+    <tr><th>Dígito</th><th class="n">Puntuación</th><th class="n">Probabilidad</th><th style="width:45%"></th></tr>
+    <tr><td>0</td><td class="n">−7,53</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>1</td><td class="n">0,25</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>2</td><td class="n">0,42</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>3</td><td class="n">10,33</td><td class="n">99,82 %</td><td><span class="b g" style="width:99.8%"></span></td></tr>
+    <tr><td>4</td><td class="n">−2,17</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>5</td><td class="n">3,67</td><td class="n">0,13 %</td><td><span class="b" style="width:0.1%"></span></td></tr>
+    <tr><td>6</td><td class="n">−6,12</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>7</td><td class="n">1,24</td><td class="n">0,01 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>8</td><td class="n">2,21</td><td class="n">0,03 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+    <tr><td>9</td><td class="n">0,16</td><td class="n">0,00 %</td><td><span class="b" style="width:0.0%"></span></td></tr>
+  </table></div>
+  <div class="ui"><p><strong>En la pantalla.</strong> Estas probabilidades son las barras <span class="num">3</span>. La página las redondea, por eso muestra «3 (100%)» y no 99,82 %.</p></div>
+  <figure>
+    <img src="capturas/prediccion.webp" width="668" height="268" alt="Predicción 3 con un 100 % y las diez barras de probabilidad" loading="lazy" />
+  </figure>
+  <p>Softmax solo compara los dígitos entre sí. No existe la opción «esto no es un número»: si dibujas una estrella, los diez porcentajes seguirán sumando 100 y alguno ganará.</p>
+</section>
+
+<section id="aprender">
+  <h2>5. Aprender de un ejemplo</h2>
+  <p>El método <code>train</code> recibe un dibujo y su respuesta correcta, y retoca los 8.554 números para que la próxima vez la red falle un poco menos. Volvemos al 3 que la red sin entrenar tomaba por un 7.</p>
+
+  <h3>Pasos 1 y 2: predecir y comparar</h3>
+  <p>La respuesta correcta se escribe con el mismo formato que la salida: un 1 en su dígito y ceros en el resto. De eso se encarga <code>makeOneHot</code>; para el 3 devuelve <code>[0,0,0,1,0,0,0,0,0,0]</code>. El error es una resta:</p>
+  <pre tabindex="0"><code>const outDeltas = new Array(this.outputSize);
+for (let o = 0; o &lt; this.outputSize; o++) {
+  outDeltas[o] = targets[o] - probs[o];
+}</code></pre>
+  <div class="scroll"><table>
+    <tr><th>Dígito</th><th class="n">Debía dar</th><th class="n">Ha dado</th><th class="n">Error</th><th>Qué significa</th></tr>
+    <tr><td>3</td><td class="n">1</td><td class="n">0,161</td><td class="n pos">+0,839</td><td>Debe subir mucho</td></tr>
+    <tr><td>7</td><td class="n">0</td><td class="n">0,189</td><td class="n neg">−0,189</td><td>Debe bajar</td></tr>
+    <tr><td>9</td><td class="n">0</td><td class="n">0,138</td><td class="n neg">−0,138</td><td>Debe bajar</td></tr>
+    <tr><td>2</td><td class="n">0</td><td class="n">0,036</td><td class="n neg">−0,036</td><td>Ya era bajo: casi no se toca</td></tr>
+  </table></div>
+
+  <h3>Paso 3: repartir la culpa hacia atrás</h3>
+  <p>Sabemos cuánto falló cada dígito, pero ¿cuánta responsabilidad tiene cada neurona oculta? La que está unida a un dígito por un peso grande influyó más en él, así que le toca más parte de su error:</p>
+  <pre tabindex="0"><code>const hiddenErrors = new Array(this.hiddenSize).fill(0);
+for (let h = 0; h &lt; this.hiddenSize; h++) {
+  for (let o = 0; o &lt; this.outputSize; o++) {
+    hiddenErrors[h] += outDeltas[o] * this.wHO[o][h];
+  }
+}</code></pre>
+  <p>Este viaje de la salida hacia la entrada da nombre al método: <strong>backpropagation</strong>, o propagación hacia atrás.</p>
+
+  <h3>Pasos 4 y 5: corregir los pesos</h3>
+  <p>Cada peso de la capa de salida se mueve según esta regla:</p>
+  <div class="formula">peso += tasa de aprendizaje × error × activación de origen</div>
+  <pre tabindex="0"><code><span class="k">// Paso 4: corregir pesos y sesgos de la capa de salida.</span>
+<span class="k">// Corrección = tasa de aprendizaje × error × activación de origen.</span>
+for (let o = 0; o &lt; this.outputSize; o++) {
+  for (let h = 0; h &lt; this.hiddenSize; h++) {
+    this.wHO[o][h] += this.lr * outDeltas[o] * hidden[h];
+  }
+  this.bO[o] += this.lr * outDeltas[o];
+}</code></pre>
+  <ul>
+    <li>Si el <strong>error</strong> es positivo, el peso sube; si es negativo, baja.</li>
+    <li>Si la neurona de <strong>origen</strong> estaba apagada, su peso casi no cambia: no tuvo la culpa.</li>
+    <li>La <strong>tasa de aprendizaje</strong> (<code>lr</code>, 0,12) limita el tamaño del paso. Si es muy alta, cada ejemplo borra lo aprendido con el anterior; si es muy baja, se avanza despacísimo.</li>
+  </ul>
+  <p>Con los pesos de los píxeles se hace lo mismo, con un factor más:</p>
+  <pre tabindex="0"><code><span class="k">// Paso 5: corregir pesos y sesgos de la capa oculta.</span>
+for (let h = 0; h &lt; this.hiddenSize; h++) {
+  <span class="k">// hDelta: error de la neurona ajustado por la pendiente de su sigmoide.</span>
+  const hDelta = hiddenErrors[h] * dSigmoid(hidden[h]);
+  for (let i = 0; i &lt; this.inputSize; i++) {
+    <span class="k">// Un píxel negro (0) no modifica su peso: no ha influido en el resultado.</span>
+    this.wIH[h][i] += this.lr * hDelta * inputs[i];
+  }
+  this.bH[h] += this.lr * hDelta;
+}</code></pre>
+  <p><code>dSigmoid</code> mide la pendiente de la curva sigmoide. En el centro, donde la neurona duda, la pendiente es máxima y la corrección se nota. En los extremos, donde la neurona está muy segura, es casi cero y apenas se mueve.</p>
+  <p>Eso es aprender: cinco pasos de sumas y multiplicaciones. Ninguna línea habla de curvas, de palos ni de cómo es un 3.</p>
+</section>
+
+<section id="entrenar">
+  <h2>6. Entrenar con 300 ejemplos</h2>
+  <p>Un solo ejemplo no basta. El botón <strong>Cargar ejemplos base y entrenar</strong> fabrica 300 y los repasa muchas veces.</p>
+
+  <h3>Fabricar los ejemplos</h3>
+  <p><code>generateBaseDataset</code> escribe cada dígito con 5 tipografías, 2 grosores y 3 variantes: 10 × 5 × 2 × 3 = 300. Cada imagen pasa por <code>canvasToCenteredGrid</code>, igual que tus dibujos, y se guarda en <code>dataset</code> junto a su respuesta (<code>label</code>):</p>
+  <pre tabindex="0"><code>for (let digit = 0; digit &lt;= 9; digit++) {
+  for (const fontName of fonts) {
+    for (const weight of ["bold", "normal"]) {
+      for (let v = 0; v &lt; VARIANTS; v++) {
+        drawDistortedDigit(oCtx, digit, `${weight} 200px ${fontName}`);
+        <span class="k">// inputs: el dígito ya convertido en 256 valores.</span>
+        const inputs = canvasToCenteredGrid(off, oCtx);
+        dataset.push({ inputs, label: digit, isBase: true });
+      }
+    }
+  }
+}</code></pre>
+  <p>Las letras de imprenta son demasiado perfectas. <code>drawDistortedDigit</code> las gira, inclina, estrecha y engorda al azar, dentro de los márgenes que le da <code>randomBetween</code>:</p>
+  <pre tabindex="0"><code><span class="k">// Giro de hasta unos 11 grados a cada lado.</span>
+c.rotate(randomBetween(-0.2, 0.2));
+<span class="k">// Inclinación lateral, como una letra cursiva.</span>
+c.transform(1, 0, randomBetween(-0.2, 0.2), 1, 0, 0);
+<span class="k">// Más estrecho o más ancho.</span>
+c.scale(randomBetween(0.7, 1.1), 1);</code></pre>
+  <figure>
+    <img src="capturas/ejemplos-base.webp" width="714" height="294" alt="Cuarenta ejemplos base: cuatro versiones deformadas de cada dígito" loading="lazy" />
+    <figcaption>Cuatro ejemplos de cada dígito, tal como los recibe la red. No se varía la posición ni el tamaño porque el recorte los iguala.</figcaption>
+  </figure>
+
+  <h3>Repasarlos 90 veces</h3>
+  <pre tabindex="0"><code>function trainEpochs(epochs = 80) {
+  for (let e = 0; e &lt; epochs; e++) {
+    <span class="k">// shuffled: copia desordenada, para que la red no dependa del orden de los</span>
+    <span class="k">// ejemplos. Es una mezcla sencilla, no perfectamente uniforme.</span>
+    const shuffled = [...dataset].sort(() =&gt; Math.random() - 0.5);
+    for (const sample of shuffled) {
+      nn.train(sample.inputs, makeOneHot(sample.label));
+    }
+  }
+}</code></pre>
+  <p>Cada repaso completo es una <strong>época</strong>. En cada una se barajan los ejemplos: si vinieran todos los ceros seguidos, luego los unos, y así, la red acabaría inclinada hacia los últimos. En total son 300 × 90 = 27.000 correcciones.</p>
+  <p>Esta tabla muestra qué opina la red de nuestro 3 a medida que avanza un entrenamiento real:</p>
+  <div class="scroll"><table>
+    <tr><th class="n">Épocas</th><th class="n">Ejemplos acertados</th><th class="n">Probabilidad del 3</th><th style="width:42%"></th></tr>
+    <tr><td class="n">0</td><td class="n">30 de 300</td><td class="n">16,1 %</td><td><span class="b g" style="width:16.1%"></span></td></tr>
+    <tr><td class="n">1</td><td class="n">220 de 300</td><td class="n">33,7 %</td><td><span class="b g" style="width:33.7%"></span></td></tr>
+    <tr><td class="n">2</td><td class="n">285 de 300</td><td class="n">82,3 %</td><td><span class="b g" style="width:82.3%"></span></td></tr>
+    <tr><td class="n">5</td><td class="n">300 de 300</td><td class="n">94,9 %</td><td><span class="b g" style="width:94.9%"></span></td></tr>
+    <tr><td class="n">10</td><td class="n">300 de 300</td><td class="n">96,5 %</td><td><span class="b g" style="width:96.5%"></span></td></tr>
+    <tr><td class="n">20</td><td class="n">300 de 300</td><td class="n">98,2 %</td><td><span class="b g" style="width:98.2%"></span></td></tr>
+    <tr><td class="n">40</td><td class="n">300 de 300</td><td class="n">98,9 %</td><td><span class="b g" style="width:98.9%"></span></td></tr>
+    <tr><td class="n">90</td><td class="n">300 de 300</td><td class="n">99,5 %</td><td><span class="b g" style="width:99.5%"></span></td></tr>
+  </table></div>
+  <p>Casi todo se aprende en las primeras épocas; el resto afina la seguridad. Los números cambian algo cada vez que entrenas, porque los pesos iniciales y las deformaciones son aleatorios.</p>
+  <p>Acertar los 300 ejemplos no significa acertar siempre: son los mismos con los que ha estudiado. La prueba de verdad es un dibujo que no ha visto, como el del apartado siguiente.</p>
+  <div class="ui"><p><strong>En la pantalla.</strong> Mientras entrena, la página se queda parada un momento: el navegador está ocupado con las cuentas. Al acabar verás «¡Listo! Red entrenada con 300 ejemplos.»</p></div>
+</section>
+
+<section id="ensenar">
+  <h2>7. Enseñarle tu letra</h2>
+  <p>Mucha gente escribe el 4 abierto por arriba, y casi ninguna tipografía lo hace así. La red no lo ha visto nunca:</p>
+  <figure>
+    <img src="capturas/ensenar-antes.webp" width="996" height="558" alt="Un 4 abierto que la red confunde con un 9" loading="lazy" />
+    <figcaption>Antes: dice que es un 9, con un 99 %. Está muy segura y se equivoca.</figcaption>
+  </figure>
+  <p>Al pulsar el botón <strong>4</strong> <span class="num">5</span> se ejecuta esto:</p>
+  <pre tabindex="0"><code><span class="k">// inputs: el dibujo actual convertido en 256 valores.</span>
+const inputs = getInputsFromBoard();
+if (inputs.every(v =&gt; v === 0)) {
+  statusDiv.textContent = "Dibuja un número primero en la pizarra.";
+  return;
+}
+dataset.push({ inputs, label: d, isBase: false });
+trainEpochs(35);
+statusDiv.textContent = `¡Aprendido! Añadido "${d}". Dataset: ${dataset.length} ejemplos.`;
+runPrediction();</code></pre>
+  <ol>
+    <li>Convierte el dibujo en 256 números. Si no hay nada pintado, avisa y se detiene.</li>
+    <li>Lo añade a los ejemplos con la respuesta que has indicado.</li>
+    <li>Repasa <strong>todos</strong> los ejemplos 35 veces, no solo el nuevo. Si estudiara solo tu 4, podría olvidar los demás dígitos.</li>
+    <li>Vuelve a predecir, para que veas el resultado.</li>
+  </ol>
+  <figure>
+    <img src="capturas/ensenar-despues.webp" width="996" height="558" alt="El mismo 4 abierto, reconocido como 4 tras enseñárselo" loading="lazy" />
+    <figcaption>Después de pulsar «4» una vez: lo reconoce con un 98 %. El mensaje indica que ya hay 301 ejemplos.</figcaption>
+  </figure>
+  <p>La marca <code>isBase: false</code> distingue tus dibujos de los automáticos. Así, si vuelves a cargar los ejemplos base, se sustituyen esos 300 y se conservan los tuyos.</p>
+</section>
+
+<section id="ver">
+  <h2>8. Ver la red por dentro</h2>
+  <p>Este bloque no interviene en la predicción: solo dibuja lo que <code>forward</code> ha calculado. Es la mejor forma de comprobar lo que has leído hasta aquí.</p>
+
+  <h3>El esquema: quién ha decidido</h3>
+  <figure>
+    <img src="capturas/red-ganador.webp" width="770" height="598" alt="Esquema de la red con las conexiones hacia el dígito 3 destacadas" loading="lazy" />
+    <figcaption>Las líneas destacadas llegan al 3, el ganador. Debajo están los mismos puntos de la tabla del apartado 4: #8, #14 y #26.</figcaption>
+  </figure>
+  <p><code>drawNetwork</code> pinta el esquema entero. Para cada conexión calcula su aportación, que es la misma multiplicación del paso 2 de <code>forward</code>:</p>
+  <pre tabindex="0"><code>const value = nn.wHO[o][i] * (hidden ? hidden[i] : 0.5);</code></pre>
+  <ul>
+    <li><strong class="pos">Azul</strong>: suma puntos al dígito. <strong class="neg">Rojo</strong>: se los resta.</li>
+    <li><strong>Grosor</strong>: tamaño de la aportación.</li>
+    <li><strong>Brillo del círculo</strong>: activación de la neurona oculta. Más claro, más activa.</li>
+    <li><strong class="sel">Borde amarillo</strong>: neurona cuyos mapas se ven a la derecha.</li>
+  </ul>
+  <p>Le ayudan dos funciones. <code>getLayout</code> calcula dónde va cada círculo según el tamaño de la pantalla. <code>drawExplanation</code> escribe el resumen de abajo: ordena las aportaciones y enseña las tres que más suman y las tres que más restan.</p>
+
+  <h3>Preguntar «¿y por qué no otro?»</h3>
+  <figure>
+    <img src="capturas/red-otro-digito.webp" width="770" height="598" alt="Esquema con las conexiones hacia el dígito 5 destacadas, azules y rojas" loading="lazy" />
+    <figcaption>Al tocar el 5 se ven también líneas rojas gruesas: hay neuronas a favor, pero otras se lo impiden.</figcaption>
+  </figure>
+  <p>El 5 era el segundo candidato, con 3,67 puntos frente a los 10,33 del 3. Al tocar el esquema, el código busca el elemento más cercano al clic y lo guarda en <code>focus</code>, la variable que dice qué líneas destacar. Si vuelves a tocarlo, <code>focus</code> queda vacío y se destaca otra vez el ganador.</p>
+  <figure>
+    <img src="capturas/red-neurona.webp" width="770" height="598" alt="Esquema con las conexiones que salen de la neurona oculta 8" loading="lazy" />
+    <figcaption>Al tocar una neurona oculta se ve el reparto contrario: a qué dígitos apoya y a cuáles frena. Lo hace <code>selectHidden</code>, igual que la lista desplegable.</figcaption>
+  </figure>
+
+  <h3>Los mapas: en qué se fija una neurona</h3>
+  <div class="side">
+    <figure>
+      <img src="capturas/mapas.webp" width="216" height="432" alt="Filtro de la neurona oculta 8 y efecto del dibujo sobre ella" loading="lazy" />
+    </figure>
+    <div>
+      <p>Cada neurona oculta tiene 256 pesos, uno por píxel. Colocados en una cuadrícula de 16×16 forman una imagen, y eso es <strong>Su filtro</strong>.</p>
+      <ul>
+        <li><strong class="on">Verde</strong>: peso positivo. Pintar ahí la activa.</li>
+        <li><strong class="off">Magenta</strong>: peso negativo. Pintar ahí la frena.</li>
+        <li><strong>Negro</strong>: casi no le importa.</li>
+      </ul>
+      <p><strong>Efecto de tu dibujo</strong> es ese filtro multiplicado por tus píxeles: solo queda lo que has pintado. Si sumas todos sus valores y el sesgo, obtienes la suma de la neurona. Para la #8 da 2,97.</p>
+      <p>En este caso, el verde más vivo coincide con el centro y la curva derecha del 3: ahí está lo que más la activa.</p>
+    </div>
+  </div>
+  <pre tabindex="0"><code>const weights = nn.wIH[hIdx];
+paintSignedGrid(filterCtx, weights);
+
+<span class="k">// pixels: la miniatura actual, que es justo lo que recibe la red.</span>
+const pixels = pCtx.getImageData(0, 0, GRID, GRID).data;
+paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] / 255));</code></pre>
+  <p><code>drawNeuronFilter</code> prepara los dos mapas y <code>paintSignedGrid</code> los colorea. Es normal que el filtro parezca ruido: los pesos nacieron al azar, y los de zonas donde casi nunca hay trazo apenas se han corregido.</p>
+</section>
+
+<section id="interfaz">
+  <h2>9. Botones y predicción en vivo</h2>
+  <p>La última parte del código une las piezas. La función central es <code>runPrediction</code>:</p>
+  <ol>
+    <li>Lee la pizarra con <code>getInputsFromBoard</code>. Si está vacía, llama a <code>clearResults</code>, que deja las barras a cero y el esquema en reposo.</li>
+    <li>Calcula la respuesta con <code>nn.forward(inputs)</code>, donde <code>nn</code> es la red actual.</li>
+    <li>Busca el dígito con mayor probabilidad y lo escribe en grande.</li>
+    <li>Actualiza las barras, el esquema y los mapas.</li>
+  </ol>
+  <p>Al mover el ratón pueden llegar muchos avisos seguidos. <code>scheduleLivePrediction</code> evita repetir el trabajo: hace como mucho una predicción por cada refresco de la pantalla.</p>
+  <pre tabindex="0"><code>function scheduleLivePrediction() {
+  if (livePending) return;
+  livePending = true;
+  requestAnimationFrame(() =&gt; {
+    livePending = false;
+    runPrediction();
+  });
+}</code></pre>
+  <h3>Qué hace cada botón</h3>
+  <div class="scroll"><table>
+    <tr><th>Botón</th><th>Qué ejecuta</th><th>¿Cambia lo aprendido?</th></tr>
+    <tr><td>Predecir</td><td><code>runPrediction</code></td><td>No</td></tr>
+    <tr><td>Borrar</td><td><code>clearBoard</code> y <code>clearResults</code></td><td>No</td></tr>
+    <tr><td>Cargar ejemplos base y entrenar</td><td><code>generateBaseDataset</code>, <code>trainEpochs(90)</code> y <code>runPrediction</code></td><td>Sí, aprende</td></tr>
+    <tr><td>0 – 9</td><td>Guarda el dibujo, <code>trainEpochs(35)</code> y <code>runPrediction</code></td><td>Sí, aprende</td></tr>
+    <tr><td>Reiniciar red</td><td>Crea otra <code>NeuralNetwork</code> y vacía <code>dataset</code></td><td>Sí, lo olvida todo</td></tr>
+    <tr><td>Ayuda</td><td>Abre la ayuda rápida, que enlaza con esta página</td><td>No</td></tr>
+  </table></div>
+</section>
+
+<section id="probar">
+  <h2>10. Experimentos y límites</h2>
+  <h3>Sin tocar el código</h3>
+  <ul>
+    <li>Dibuja un número <strong>antes de entrenar</strong> y mira las barras. Después entrena sin borrarlo y compara.</li>
+    <li>Dibuja un 3 muy despacio y observa cómo cambia de opinión con cada trazo.</li>
+    <li>Convierte un 3 en un 8 cerrando las curvas y busca qué neuronas se encienden.</li>
+    <li>Dibuja una estrella. ¿Qué número elige y con cuánta seguridad?</li>
+  </ul>
+  <h3>Cambiando un número en <code>index.html</code></h3>
+  <div class="scroll"><table>
+    <tr><th>Qué cambiar</th><th>Prueba con</th><th>En qué fijarte</th></tr>
+    <tr><td><code>HIDDEN_SIZE</code> (32)</td><td>2 y 64</td><td>Con 2 no hay sitio para distinguir diez dígitos: en nuestras pruebas acertó menos de la mitad de sus propios ejemplos. Con 64 hace más cuentas y tarda más en entrenar.</td></tr>
+    <tr><td>Tasa de aprendizaje (0.12)</td><td>0.0001 y 2</td><td>Muy baja: 90 épocas no le bastan. Muy alta: da bandazos. En ambos casos falló más de la mitad de los ejemplos. Aparece dos veces, en <code>let nn = …</code> y en el botón Reiniciar red.</td></tr>
+    <tr><td><code>VARIANTS</code> (3)</td><td>1 y 10</td><td>Más variedad de ejemplos suele ayudar con dibujos raros, a cambio de más tiempo.</td></tr>
+    <tr><td><code>trainEpochs(90)</code></td><td>1 y 5</td><td>Compara la seguridad de las respuestas con la tabla del apartado 6.</td></tr>
+  </table></div>
+  <h3>Lo que esta red no puede hacer</h3>
+  <ul>
+    <li>Decir «no lo sé»: siempre elige un dígito.</li>
+    <li>Leer dos cifras a la vez: el recorte las juntaría en una sola imagen.</li>
+    <li>Recordar lo aprendido al recargar la página: los pesos solo están en memoria.</li>
+    <li>Explicar sus razones con palabras. Podemos ver qué neuronas pesaron, pero no hay reglas escritas en ninguna parte.</li>
+  </ul>
+  <p>Las redes grandes que reconocen caras o escriben texto tienen muchísimos más pesos y otras formas de conectarlos, pero comparten la base de esta: pesos, activaciones y correcciones hacia atrás.</p>
+</section>
+
+<section id="indice">
+  <h2>Todas las funciones</h2>
+  <p>En el mismo orden en que aparecen en <code>index.html</code>.</p>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><th colspan="3">Red neuronal</th></tr>
+    <tr><td><code>sigmoid</code></td><td>Comprime una suma entre 0 y 1</td><td>Brillo de las neuronas ocultas</td></tr>
+    <tr><td><code>dSigmoid</code></td><td>Pendiente de la sigmoide, para corregir</td><td>Al entrenar</td></tr>
+    <tr><td><code>softmax</code></td><td>Convierte puntos en probabilidades</td><td>Barras</td></tr>
+    <tr><td><code>randWeight</code></td><td>Da un peso inicial aleatorio</td><td>Respuestas al azar antes de entrenar</td></tr>
+    <tr><td><code>constructor</code></td><td>Crea la red con todos sus pesos</td><td>Reiniciar red</td></tr>
+    <tr><td><code>forward</code></td><td>Predice</td><td>Predicción, barras y esquema</td></tr>
+    <tr><td><code>train</code></td><td>Aprende de un ejemplo</td><td>Botones de entrenamiento</td></tr>
+    <tr><th colspan="3">Pizarra y conversión</th></tr>
+    <tr><td><code>getPos</code></td><td>Traduce ratón o dedo a coordenadas</td><td>Pizarra</td></tr>
+    <tr><td><code>startDraw</code>, <code>moveDraw</code>, <code>endDraw</code></td><td>Empiezan, alargan y terminan el trazo</td><td>Pizarra</td></tr>
+    <tr><td><code>clearBoard</code></td><td>Pinta de negro pizarra y miniatura</td><td>Borrar</td></tr>
+    <tr><td><code>canvasToCenteredGrid</code></td><td>Recorta, centra y reduce a 16×16</td><td>Miniatura</td></tr>
+    <tr><td><code>getInputsFromBoard</code></td><td>Devuelve los 256 valores del dibujo</td><td>En cada predicción</td></tr>
+    <tr><td><code>updatePreview</code></td><td>Repinta la miniatura con tu dibujo</td><td>Miniatura, tras crear los ejemplos</td></tr>
+    <tr><th colspan="3">Visualización</th></tr>
+    <tr><td><code>selectHidden</code></td><td>Elige una neurona oculta</td><td>Clic en el esquema o lista desplegable</td></tr>
+    <tr><td><code>getLayout</code></td><td>Calcula la posición de cada elemento</td><td>Esquema</td></tr>
+    <tr><td><code>paintSignedGrid</code></td><td>Colorea 256 valores en verde y magenta</td><td>Los dos mapas</td></tr>
+    <tr><td><code>drawNeuronFilter</code></td><td>Prepara los mapas y los datos de la neurona</td><td>Panel derecho</td></tr>
+    <tr><td><code>drawNetwork</code></td><td>Dibuja entrada, neuronas, líneas y salidas</td><td>Esquema</td></tr>
+    <tr><td><code>drawExplanation</code></td><td>Resume lo que más suma y lo que más resta</td><td>Texto bajo el esquema</td></tr>
+    <tr><th colspan="3">Ejemplos y entrenamiento</th></tr>
+    <tr><td><code>makeOneHot</code></td><td>Escribe la respuesta correcta como lista de 0 y 1</td><td>Al entrenar</td></tr>
+    <tr><td><code>randomBetween</code></td><td>Número al azar entre dos valores</td><td>Deformación de los ejemplos</td></tr>
+    <tr><td><code>drawDistortedDigit</code></td><td>Escribe un dígito deformado</td><td>No se ve: usa un lienzo oculto</td></tr>
+    <tr><td><code>generateBaseDataset</code></td><td>Crea los 300 ejemplos</td><td>Cargar ejemplos base y entrenar</td></tr>
+    <tr><td><code>trainEpochs</code></td><td>Repasa todos los ejemplos varias veces</td><td>La pausa al entrenar</td></tr>
+    <tr><th colspan="3">Interfaz</th></tr>
+    <tr><td><code>clearResults</code></td><td>Deja los resultados en blanco</td><td>Borrar y Reiniciar red</td></tr>
+    <tr><td><code>scheduleLivePrediction</code></td><td>Pide una predicción por refresco</td><td>Respuesta mientras dibujas</td></tr>
+    <tr><td><code>runPrediction</code></td><td>Predice y actualiza toda la pantalla</td><td>Toda la página</td></tr>
+  </table></div>
+</section>
+
+<section id="glosario">
+  <h2>Glosario</h2>
+  <div class="scroll"><table>
+    <tr><td><strong>Activación</strong></td><td>Respuesta de una neurona, aquí de 0 a 1.</td></tr>
+    <tr><td><strong>Aportación</strong></td><td>Activación × peso: los puntos que una neurona da o quita a un dígito.</td></tr>
+    <tr><td><strong>Backpropagation</strong></td><td>Reparto del error desde la salida hacia atrás, para saber cuánto corregir cada peso.</td></tr>
+    <tr><td><strong>Capa oculta</strong></td><td>Neuronas situadas entre la entrada y la salida.</td></tr>
+    <tr><td><strong>Dataset</strong></td><td>Conjunto de ejemplos con su respuesta correcta.</td></tr>
+    <tr><td><strong>Época</strong></td><td>Un repaso completo de todos los ejemplos.</td></tr>
+    <tr><td><strong>Peso</strong></td><td>Importancia, positiva o negativa, de una entrada para una neurona.</td></tr>
+    <tr><td><strong>Sesgo</strong></td><td>Cantidad fija que una neurona suma siempre.</td></tr>
+    <tr><td><strong>Softmax</strong></td><td>Función que convierte puntuaciones en probabilidades.</td></tr>
+    <tr><td><strong>Tasa de aprendizaje</strong></td><td>Tamaño de cada corrección.</td></tr>
+  </table></div>
+  <p><a class="back" href="index.html">← Ir a la aplicación y probarlo</a></p>
+</section>
+
+</main>
+</body>
+</html>

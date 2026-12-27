@@ -120,6 +120,17 @@
     .help-body p { margin: 6px 0; }
     .help-body ul, .help-body ol { margin: 6px 0; padding-left: 22px; }
     .help-body li { margin-bottom: 5px; }
+    .help-body a { color: #7dd3fc; }
+    /* Capturas de la ayuda. */
+    .help-body figure { margin: 12px 0; }
+    .help-body img { display: block; max-width: 100%; height: auto; border: 1px solid #475569; border-radius: 8px; }
+    .help-body figcaption { font-size: 0.85rem; color: #94a3b8; margin-top: 6px; }
+    /* Enlace al tutorial completo, con aspecto de botón. */
+    .help-body a.help-link {
+      display: block; margin: 14px 0; padding: 11px 14px; border-radius: 8px;
+      background: #2563eb; color: #fff; font-weight: 600; text-align: center; text-decoration: none;
+    }
+    .help-body a.help-link:hover { background: #1d4ed8; }
     /* Colores de la leyenda, iguales a los del esquema y el filtro. */
     .c-pos { color: #38bdf8; } .c-neg { color: #f87171; }
     .c-on { color: #4ade80; } .c-off { color: #e879c9; } .c-sel { color: #facc15; }
@@ -240,6 +251,9 @@
       <button id="btnHelpClose">Cerrar</button>
     </div>
     <div class="help-body" tabindex="0" autofocus>
+      <!-- Se abre en otra pestaña para no perder el dibujo ni lo aprendido. -->
+      <a class="help-link" href="ayuda.html" target="_blank">Tutorial: cómo funciona la red y su código, paso a paso</a>
+
       <h3>Primeros pasos</h3>
       <ol>
         <li>Pulsa <strong>Cargar ejemplos base y entrenar</strong>. Hasta entonces la red no sabe nada y responde al azar.</li>
@@ -247,12 +261,20 @@
         <li>Si se equivoca, pulsa el botón del dígito correcto (0–9). Guarda tu dibujo como ejemplo y vuelve a entrenar.</li>
       </ol>
       <p><strong>Borrar</strong> limpia el dibujo, pero conserva lo aprendido. <strong>Reiniciar red</strong> lo olvida todo, igual que recargar la página.</p>
+      <figure>
+        <img src="capturas/panoramica.webp" width="1060" height="1352" loading="lazy" alt="La aplicación completa con un 3 dibujado y ocho zonas numeradas" />
+        <figcaption>1: pizarra. 2: lo que recibe la red. 3: predicción. 4: entrenar. 5: corregirla. 6: esquema. 7: neuronas que más influyen. 8: mapas de una neurona.</figcaption>
+      </figure>
 
       <h3>La predicción y las barras</h3>
       <p>Cada barra es la probabilidad que la red da a un dígito; entre las diez suman 100 %. La mayor, en verde, es la respuesta.</p>
       <p>Un porcentaje alto no garantiza que acierte: la red solo compara los diez dígitos entre sí. Si dibujas una estrella, también elegirá un número.</p>
 
       <h3>El esquema de la red</h3>
+      <figure>
+        <img src="capturas/red-ganador.webp" width="770" height="598" loading="lazy" alt="Esquema de la red con las conexiones hacia el dígito 3 destacadas" />
+        <figcaption>Las líneas destacadas llegan al 3, el dígito ganador.</figcaption>
+      </figure>
       <p>Se lee de izquierda a derecha:</p>
       <ul>
         <li><strong>Entrada 16×16:</strong> tu dibujo tal como lo recibe la red, ya recortado, centrado y reducido.</li>
@@ -270,6 +292,9 @@
       <p>Ninguna neurona decide sola: gana el dígito que más puntos reúne entre las 32.</p>
 
       <h3>Los mapas de una neurona</h3>
+      <figure>
+        <img src="capturas/mapas.webp" width="216" height="432" loading="lazy" alt="Filtro de una neurona oculta y efecto del dibujo sobre ella" />
+      </figure>
       <p>Toca una neurona oculta, o elígela en la lista, para ver sus dos mapas. <strong>Su filtro</strong> indica qué píxeles le importan, dibujes lo que dibujes. <strong>Efecto de tu dibujo</strong> enseña solo los píxeles que has pintado, según la activen o la frenen.</p>
       <ul>
         <li><strong class="c-on">Verde:</strong> un trazo ahí la activa.</li>

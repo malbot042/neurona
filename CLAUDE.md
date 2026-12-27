@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Educational neural network (256 → 32 → 10) that recognizes hand-drawn digits. The whole app is `index.html`: CSS, markup and one inline classic script, with no dependencies, build step, linter or test suite. Open the file directly in a browser to run it. GitHub Pages serves it from the root of `master` at https://malbot042.github.io/neurona/, so the file must keep the name `index.html`.
+Educational neural network (256 → 32 → 10) that recognizes hand-drawn digits. The whole app is `index.html` (`ayuda.html` is only documentation): CSS, markup and one inline classic script, with no dependencies, build step, linter or test suite. Open the file directly in a browser to run it. GitHub Pages serves it from the root of `master` at https://malbot042.github.io/neurona/, so the file must keep the name `index.html`.
 
 UI text, comments and commit messages are in Spanish. The code is meant to be read by humans learning how it works: every function has a JSDoc block and every variable a plain-language comment. Keep that up, and update comments when behavior changes.
 
@@ -52,4 +52,6 @@ Things that are easy to break:
 - **Line thickness is contribution (activation × weight), not weight.** `drawNetwork()` and `drawExplanation()` must agree on this.
 - **`getLayout()` is the only source of diagram coordinates**, shared by drawing and click detection. It works in CSS pixels; `drawNetwork()` handles `devicePixelRatio`.
 
-The help dialog (`#helpDialog`) and `README.md` hardcode figures: 300 base examples, 90 and 35 epochs, learning rate 0.12, 8,554 parameters. Update them when changing `HIDDEN_SIZE`, `VARIANTS`, the learning rate or the epochs.
+`ayuda.html` is a static tutorial (no script) linked from the help dialog. Its code blocks are verbatim copies of `index.html`, and it has a table of every function: update both when the code changes. Its images are in `capturas/`, some also used by the help dialog; the figures in its tables and captions come from the same run as the screenshots, so retake and update them together.
+
+The help dialog (`#helpDialog`), `ayuda.html` and `README.md` hardcode figures: 300 base examples, 90 and 35 epochs, learning rate 0.12, 8,554 parameters. Update them when changing `HIDDEN_SIZE`, `VARIANTS`, the learning rate or the epochs.

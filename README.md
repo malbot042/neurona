@@ -1,7 +1,7 @@
 # Red Neuronal en JavaScript
 
 Red neuronal sencilla que reconoce números del 0 al 9 dibujados a mano. Está
-escrita desde cero, sin librerías, en un único archivo HTML con el código
+escrita desde cero, sin librerías, con toda la aplicación en un único archivo HTML y el código
 comentado paso a paso. Es un proyecto de pruebas, pensado para aprender.
 
 ## Cómo usarla
@@ -19,7 +19,9 @@ git clone https://github.com/malbot042/neurona.git
 2. Dibuja un número en la pizarra. La predicción cambia mientras dibujas.
 3. Si se equivoca, pulsa el botón del dígito correcto: aprenderá de tu dibujo.
 
-El botón **Ayuda** de la página explica cómo interpretar todo lo que se ve.
+El botón **Ayuda** de la página explica cómo interpretar todo lo que se ve. Desde
+ahí se abre [`ayuda.html`](https://malbot042.github.io/neurona/ayuda.html), un
+tutorial con capturas que recorre el código paso a paso.
 
 ## Qué muestra
 
