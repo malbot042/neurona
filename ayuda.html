@@ -304,6 +304,20 @@ this.bO = Array.from({ length: outputSize }, () =&gt; randWeight(0.1));</code></
     <tr><td><code>bO</code></td><td>Sesgo de cada dígito</td><td class="n">10</td></tr>
     <tr><td><strong>Total</strong></td><td>Todo lo que la red puede aprender</td><td class="n"><strong>8.554</strong></td></tr>
   </table></div>
+
+  <h3>¿Por qué 8.554 números, si hay tan pocas neuronas?</h3>
+  <p>La red tiene 42 neuronas: 32 ocultas y 10 de salida. Los 256 píxeles no cuentan como neuronas, porque son valores de entrada y no calculan nada.</p>
+  <p>Pero cada neurona no tiene un solo peso, sino <strong>uno por cada valor que recibe</strong>, más su sesgo:</p>
+  <div class="scroll"><table>
+    <tr><th>Neurona</th><th>Qué recibe</th><th class="n">Números de cada una</th><th class="n">En total</th></tr>
+    <tr><td>Oculta</td><td>Los 256 píxeles</td><td class="n">256 pesos + 1 sesgo = 257</td><td class="n">32 × 257 = 8.224</td></tr>
+    <tr><td>De salida</td><td>Las 32 neuronas ocultas</td><td class="n">32 pesos + 1 sesgo = 33</td><td class="n">10 × 33 = 330</td></tr>
+    <tr><td colspan="3"><strong>Suma</strong></td><td class="n"><strong>8.554</strong></td></tr>
+  </table></div>
+  <p>Imagina los pesos como cables. De cada píxel sale uno hacia cada neurona oculta, y eso ya son 256 × 32 = 8.192. El peso dice cuánto influye lo que pasa por ese cable.</p>
+  <div class="ui"><p><strong>En la pantalla.</strong> Toca una neurona oculta: el mapa «Su filtro» <span class="num">8</span> muestra sus 256 pesos, un cuadradito por píxel, y debajo aparece su sesgo.</p></div>
+
+  <h3>Empezar al azar</h3>
   <p>Al principio esos valores son aleatorios; los da <code>randWeight</code>. Si empezaran iguales, todas las neuronas ocultas calcularían lo mismo, recibirían la misma corrección y nunca se diferenciarían.</p>
   <figure>
     <img src="capturas/sin-entrenar.webp" width="678" height="558" alt="Red sin entrenar: responde 7 con un 19 % ante un 3 dibujado" loading="lazy" />
@@ -601,6 +615,22 @@ paintSignedGrid(filterCtx, weights);
 const pixels = pCtx.getImageData(0, 0, GRID, GRID).data;
 paintSignedGrid(effectCtx, weights.map((weight, i) =&gt; weight * pixels[i * 4] / 255));</code></pre>
   <p><code>drawNeuronFilter</code> prepara los dos mapas y <code>paintSignedGrid</code> los colorea. Es normal que el filtro parezca ruido: los pesos nacieron al azar, y los de zonas donde casi nunca hay trazo apenas se han corregido.</p>
+
+  <h3>Filtro y sesgo no son lo mismo</h3>
+  <p>Cada neurona tiene los suyos, pero cumplen papeles distintos:</p>
+  <ul>
+    <li><strong>El filtro</strong> son 256 pesos, uno por píxel. Dice <strong>dónde</strong> le conviene o le estorba que haya trazo.</li>
+    <li><strong>El sesgo</strong> es un solo número, el que aparece debajo de los mapas. No tiene forma ni se ilumina: se suma siempre y hace que la neurona se active con más o menos facilidad.</li>
+  </ul>
+
+  <h3>Un ejemplo: dibujar un 2 romano (II)</h3>
+  <p>Al dibujar II verás dos barras iluminadas en los mapas. Lo que significan depende de dónde mires:</p>
+  <ul>
+    <li><strong>Efecto de tu dibujo</strong> tendrá forma de II en cualquier neurona, porque solo conserva los píxeles pintados. Que se parezca no indica que la neurona reconozca el II. Fíjate en el color: si domina el <strong class="on">verde</strong>, tu dibujo la activa; si domina el <strong class="off">magenta</strong>, la frena.</li>
+    <li><strong>Su filtro</strong> no cambia al dibujar, solo al entrenar. Si ahí hay franjas verdes justo donde caen tus trazos, a esa neurona sí le favorece ese dibujo.</li>
+  </ul>
+  <p>Compruébalo: borra la pizarra y el filtro seguirá igual, pero el efecto quedará en negro. Vuelve a dibujar y mira el porcentaje de activación.</p>
+  <p>La red no conoce los números romanos, así que elegirá la cifra del 0 al 9 que más encaje con esos trazos. Puedes enseñárselo: dibuja el II y pulsa el botón <strong>2</strong>. Lo aprenderá como otra forma de escribir el 2, aunque quizá necesite varios ejemplos.</p>
 </section>
 
 <section id="interfaz">
