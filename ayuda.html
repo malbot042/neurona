@@ -569,6 +569,34 @@ runPrediction();</code></pre>
   </ul>
   <div class="ui"><p><strong>En la pantalla.</strong> Cada dígito aparece en dos sitios. Los botones <span class="num">5</span> enseñan. Los círculos de la columna «Salida» del esquema <span class="num">6</span> solo muestran qué neuronas apoyan o frenan a ese dígito.</p></div>
   <p>Carga los ejemplos base <strong>antes</strong> de enseñar tus dibujos. Si enseñas un 2 a una red sin entrenar, será su único ejemplo y aprenderá a responder 2 a casi todo.</p>
+
+  <h3>Otro caso: enseñarle números romanos desde cero</h3>
+  <p>Aquí no se han cargado los ejemplos base: la red solo ha visto 10 dibujos hechos a mano, con números romanos. Se dibuja un IV y duda:</p>
+  <figure>
+    <img src="capturas/romano-antes.webp" width="996" height="667" alt="Un IV dibujado: la red da un 51 % al 3 y un 40 % al 4" loading="lazy" />
+    <figcaption>Antes: gana el 3 por poco. Es una confusión lógica, porque IV y III comparten las barras de arriba y abajo y varios trazos verticales.</figcaption>
+  </figure>
+  <p>Al pulsar <strong>4</strong>, repasa los 11 ejemplos 35 veces y el resultado se da la vuelta:</p>
+  <figure>
+    <img src="capturas/romano-despues.webp" width="996" height="667" alt="El mismo IV después de enseñarlo: 98 % para el 4 y 1 % para el 3" loading="lazy" />
+    <figcaption>Después: el 4 gana con un 98 %. Las líneas siguen yendo al 3 porque es el dígito seleccionado (borde blanco). Para ver quién apoya al 4 hay que tocar su círculo.</figcaption>
+  </figure>
+  <div class="scroll"><table>
+    <tr><th></th><th class="n">Antes</th><th class="n">Después</th></tr>
+    <tr><td>Probabilidad del 4</td><td class="n">40 %</td><td class="n pos">98 %</td></tr>
+    <tr><td>Probabilidad del 3</td><td class="n">51 %</td><td class="n neg">1 %</td></tr>
+    <tr><td>Puntos de la #22 al 3</td><td class="n">+1,1</td><td class="n">+0,8</td></tr>
+    <tr><td>Puntos de la #7 al 3</td><td class="n">−0,3</td><td class="n">−0,6</td></tr>
+    <tr><td>Activación de la #8</td><td class="n">59 %</td><td class="n">73 %</td></tr>
+  </table></div>
+  <p>Cada neurona ha cambiado poco; el filtro de la #8 parece incluso el mismo. Pero muchos retoques diminutos se suman, y softmax amplía la diferencia.</p>
+  <p><strong>¿Se aprenden antes los romanos, al ser trazos más fáciles?</strong> En parte. Son rectos y, si se dibujan siempre parecidos, bastan pocos ejemplos para memorizarlos. Pero lo fácil para nosotros no siempre lo es para la red:</p>
+  <ul>
+    <li>Le ayuda que los dígitos sean <strong>distintos entre sí</strong>, no que sean sencillos. I, II y III se parecen mucho, igual que IV y VI.</li>
+    <li>Los anchos, como VIII, se encogen hasta caber en 12 píxeles y sus trazos pueden juntarse.</li>
+    <li>No hay cero romano: si no le enseñas ninguno, casi nunca responderá 0.</li>
+  </ul>
+  <p>Ese 98 % es sobre el mismo dibujo que acaba de estudiar. Para saber si ha aprendido de verdad, borra, dibuja otro IV algo distinto y mira si acierta <strong>antes</strong> de pulsar nada. Conviene enseñarle varias versiones de cada número, sobre todo de las parejas que confunda.</p>
 </section>
 
 <section id="ver">

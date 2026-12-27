@@ -52,7 +52,7 @@ Things that are easy to break:
 - **Line thickness is contribution (activation × weight), not weight.** `drawNetwork()` and `drawExplanation()` must agree on this.
 - **`getLayout()` is the only source of diagram coordinates**, shared by drawing and click detection. It works in CSS pixels; `drawNetwork()` handles `devicePixelRatio`.
 
-`ayuda.html` is the help page, a static tutorial opened in a new tab by the `?` link (`#btnHelp`). Its only script is highlight.js, loaded from cdnjs with a pinned version and an SRI hash (update both together); the page must stay readable without it. Its code blocks are verbatim copies of `index.html`, and it has a table of every function: update both when the code changes. Its images are in `capturas/`; the figures in its tables and captions come from the same run as the screenshots, so retake and update them together.
+`ayuda.html` is the help page, a static tutorial opened in a new tab by the `?` link (`#btnHelp`). Its only script is highlight.js, loaded from cdnjs with a pinned version and an SRI hash (update both together); the page must stay readable without it. Its code blocks are verbatim copies of `index.html`, and it has a table of every function: update both when the code changes. Its images are in `capturas/`; the figures in its tables and captions come from the same run as the screenshots, so retake and update them together. The exception is `romano-antes.webp` and `romano-despues.webp`, which come from a separate manual session, with their own figures.
 
 `ayuda.html` and `README.md` hardcode figures: 300 base examples, 90 and 35 epochs, learning rate 0.12, 8,554 parameters. Update them when changing `HIDDEN_SIZE`, `VARIANTS`, the learning rate or the epochs.
 
