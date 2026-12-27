@@ -55,3 +55,5 @@ Things that are easy to break:
 `ayuda.html` is the help page, a static tutorial opened in a new tab by the `?` link (`#btnHelp`). Its only script is highlight.js, loaded from cdnjs with a pinned version and an SRI hash (update both together); the page must stay readable without it. Its code blocks are verbatim copies of `index.html`, and it has a table of every function: update both when the code changes. Its images are in `capturas/`; the figures in its tables and captions come from the same run as the screenshots, so retake and update them together.
 
 `ayuda.html` and `README.md` hardcode figures: 300 base examples, 90 and 35 epochs, learning rate 0.12, 8,554 parameters. Update them when changing `HIDDEN_SIZE`, `VARIANTS`, the learning rate or the epochs.
+
+The `<footer>` of `index.html` shows the version number and the date and time of the last update. Before every commit that will be pushed, raise the version and set both the visible date and the `datetime` attribute to the current local time.
