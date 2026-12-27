@@ -560,6 +560,15 @@ runPrediction();</code></pre>
     <figcaption>Después de pulsar «4» una vez: lo reconoce con un 98 %. El mensaje indica que ya hay 301 ejemplos.</figcaption>
   </figure>
   <p>La marca <code>isBase: false</code> distingue tus dibujos de los automáticos. Así, si vuelves a cargar los ejemplos base, se sustituyen esos 300 y se conservan los tuyos.</p>
+
+  <h3>¿Hay que enseñar a cada neurona por separado?</h3>
+  <p>No. Pulsar el botón una sola vez entrena <strong>la red entera</strong>: las 32 neuronas ocultas y las 10 de salida. Da igual cuál tengas seleccionada en el esquema.</p>
+  <ul>
+    <li><strong>Seleccionar una neurona</strong> solo cambia lo que ves: sus líneas y sus mapas. Es como mirar con una lupa.</li>
+    <li><strong>Pulsar un botón del 0 al 9</strong> enseña: corrige los pesos de toda la red. Cada neurona cambia según su parte de culpa en el error, así que unas se mueven mucho y otras casi nada.</li>
+  </ul>
+  <div class="ui"><p><strong>En la pantalla.</strong> Cada dígito aparece en dos sitios. Los botones <span class="num">5</span> enseñan. Los círculos de la columna «Salida» del esquema <span class="num">6</span> solo muestran qué neuronas apoyan o frenan a ese dígito.</p></div>
+  <p>Carga los ejemplos base <strong>antes</strong> de enseñar tus dibujos. Si enseñas un 2 a una red sin entrenar, será su único ejemplo y aprenderá a responder 2 a casi todo.</p>
 </section>
 
 <section id="ver">
