@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Red neuronal en JS — Escribe como Cervantes</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+
+  <div class="title-row">
+    <h1>Escribe como Cervantes</h1>
+    <div class="title-links">
+      <a href="index.html">Inicio</a>
+      <a id="btnHelp" href="ayuda-cervantes.html" target="_blank" aria-label="Ayuda" title="Ayuda">?</a>
+    </div>
+  </div>
+  <p class="sub">
+    Esta red ya viene entrenada: ha leído el Quijote entero. Mira las <strong id="cuantoContexto"></strong> últimas palabras y
+    propone la siguiente. Imita cómo escribe Cervantes, pero <strong>no entiende lo que dice</strong> ni responde preguntas.
+  </p>
+
+  <main>
+  <div class="grid">
+    <!-- Panel izquierdo: el texto -->
+    <div class="card">
+      <label class="etiqueta" for="texto">Tu texto</label>
+      <textarea id="texto" rows="9" autocomplete="off" spellcheck="false">En un lugar de la Mancha</textarea>
+      <div class="row stretch">
+        <button class="primary" id="btnFrase">Escribir una frase</button>
+        <button id="btnPalabra">Una palabra</button>
+        <button class="danger" id="btnBorrar">Borrar</button>
+      </div>
+      <p class="nota" style="margin-top:16px;">Lo que ve la red:</p>
+      <div class="fichas" id="fichas" style="margin-top:6px;"></div>
+    </div>
+
+    <!-- Panel derecho: respuesta y atrevimiento -->
+    <div class="card">
+      <div>Siguiente palabra:</div>
+      <div class="pred-big" id="prediccion">—</div>
+      <div id="barras"></div>
+      <p class="nota">Pulsa una palabra para añadirla al texto.</p>
+      <hr style="border:0; border-top:1px solid #334155; margin:16px 0;" />
+      <label class="etiqueta" for="temperatura"><strong>Atrevimiento:</strong> <span id="valorTemperatura"></span></label>
+      <input type="range" id="temperatura" min="0.2" max="1.5" step="0.1" value="0.7" />
+      <p class="nota">Bajo: va a lo seguro y se repite. Alto: arriesga y desvaría.</p>
+      <p class="nota" style="margin-top:14px;">Para empezar:</p>
+      <div class="fichas" id="principios" style="margin-top:6px;"></div>
+      <div class="status" id="estado" role="status"></div>
+    </div>
+  </div>
+
+  <!-- Visualización interna de la red -->
+  <div class="card" style="margin-top:16px;">
+    <div class="vis-header">
+      <strong>Activación de la red en tiempo real</strong>
+      <span class="legend" style="margin:0;">
+        <span style="color:#38bdf8;">Azul = suma</span> · <span style="color:#f87171;">rojo = resta</span> · más gruesa = influye más · Toca una neurona
+      </span>
+    </div>
+    <div class="vis-grid">
+      <div>
+        <canvas id="esquema"></canvas>
+        <div id="resumen"></div>
+      </div>
+      <div class="filter-panel">
+        <div class="row" style="margin-top:0; margin-bottom:8px;">
+          <label for="neurona" style="font-size:0.85rem;">Neurona:</label>
+          <select id="neurona"></select>
+        </div>
+        <div class="pesos" id="filtroPalabras"></div>
+        <div class="legend" id="datosNeurona"></div>
+      </div>
+    </div>
+  </div>
+  </main>
+
+  <footer id="version"></footer>
+  <script src="version.js"></script>
+  <script src="comun.js"></script>
+  <script src="palabras.js"></script>
+  <script src="cervantes-datos.js"></script>
+<script>
+/* ============================================================================
+ * 1. ABRIR LA RED YA ENTRENADA
+ *
+ * Aquí no se entrena nada: los pesos los calculó entrenar-libro.js y vienen
+ * guardados en cervantes-datos.js.
+ * ============================================================================ */
+
+// vocabulario: las palabras que conoce la red. Su posición es su número.
+const vocabulario = DATOS_LIBRO.vocabulario;
+// CONTEXTO: cuántas palabras anteriores mira la red.
+const CONTEXTO = DATOS_LIBRO.contexto;
+// RARA: sustituye a las palabras que no conoce. PUNTO: rellena los huecos del principio.
+const RARA = 0, PUNTO = 1;
+
+// numeroDe: número de cada palabra escrita tal cual. sinAcentoDe: la misma lista
+// sin acentos, para entender a quien no los escribe.
+const numeroDe = new Map(), sinAcentoDe = new Map();
+vocabulario.forEach((palabra, n) => {
+  numeroDe.set(palabra.toLowerCase(), n);
+  // Si dos palabras solo cambian en el acento, vale la más frecuente, que va antes.
+  if (!sinAcentoDe.has(sinAcentos(palabra))) sinAcentoDe.set(sinAcentos(palabra), n);
+});
+
+/**
+ * Convierte un texto en base64 en la memoria que contenía.
+ * @param {string} base64
+ * @returns {ArrayBuffer}
+ */
+function descodificar(base64) {
+  return Uint8Array.from(atob(base64), letra => letra.charCodeAt(0)).buffer;
+}
+
+/**
+ * Reconstruye la red: cada peso es su byte multiplicado por la escala de su neurona.
+ * @returns {RedCapas}
+ */
+function abrirRed() {
+  const v = vocabulario.length;
+  // Se crea diminuta y se le cambian los pesos: así no se sortean millones de números.
+  const nueva = new RedCapas([1, 1, 1]);
+  nueva.tamanos = [v * CONTEXTO, DATOS_LIBRO.ocultas, v];
+  DATOS_LIBRO.capas.forEach((capa, c) => {
+    const bytes = new Int8Array(descodificar(capa.pesos));
+    const escalas = new Float32Array(descodificar(capa.escalas));
+    // n: cuántos pesos tiene cada neurona de esta capa.
+    const n = nueva.tamanos[c];
+    nueva.pesos[c] = Array.from(escalas, (escala, j) =>
+      Float32Array.from(bytes.subarray(j * n, (j + 1) * n), byte => byte * escala));
+    nueva.sesgos[c] = new Float32Array(descodificar(capa.sesgos));
+  });
+  return nueva;
+}
+
+const red = abrirRed();
+
+/* ============================================================================
+ * 2. PREDICCIÓN
+ * ============================================================================ */
+
+// contexto: palabras que está mirando la red. probs: probabilidad de cada una.
+let contexto = [];
+let probs = [];
+
+/**
+ * Número de una palabra. Primero la busca tal cual y luego sin acentos.
+ * @param {string} palabra
+ * @returns {number} RARA si no la conoce.
+ */
+function buscar(palabra) {
+  return numeroDe.get(palabra.toLowerCase()) ?? sinAcentoDe.get(sinAcentos(palabra)) ?? RARA;
+}
+
+/**
+ * Las últimas palabras de un texto, como números. Los huecos del principio se
+ * rellenan con puntos: para la red, empezar es venir después de un punto.
+ *
+ * @param {string[]} palabras
+ * @returns {number[]}
+ */
+function contextoDe(palabras) {
+  return [...new Array(CONTEXTO).fill(PUNTO), ...palabras.slice(-CONTEXTO).map(buscar)].slice(-CONTEXTO);
+}
+
+/**
+ * Posición de una palabra en las entradas. Cada palabra tiene CONTEXTO entradas
+ * seguidas, una por cada sitio que puede ocupar.
+ *
+ * @param {number} palabra
+ * @param {number} sitio 0 = la más antigua; CONTEXTO - 1 = la última escrita.
+ * @returns {number}
+ */
+function entradaDe(palabra, sitio) {
+  return palabra * CONTEXTO + sitio;
+}
+
+/**
+ * Pasa el contexto por la red.
+ * @returns {number[][]} Activaciones de todas las capas.
+ */
+function calcular() {
+  contexto = contextoDe(partir($("texto").value));
+  const entradas = new Float32Array(vocabulario.length * CONTEXTO);
+  contexto.forEach((palabra, sitio) => { entradas[entradaDe(palabra, sitio)] = 1; });
+  const capas = red.forward(entradas);
+  probs = capas.at(-1);
+  return capas;
+}
+
+/**
+ * Predice la palabra siguiente y actualiza toda la página.
+ */
+function predecir() {
+  const capas = calcular();
+  // ultimas: lo que has escrito tú, para poder nombrar las palabras que no conoce.
+  const ultimas = partir($("texto").value).slice(-CONTEXTO);
+  $("fichas").replaceChildren(...contexto.map((n, sitio) => {
+    const escrita = ultimas[ultimas.length - CONTEXTO + sitio];
+    const ficha = document.createElement("span");
+    ficha.className = n === RARA ? "ficha nueva" : escrita ? "ficha" : "ficha vacia";
+    ficha.textContent = n === RARA ? `${escrita} (no la conoce)` : escrita ? vocabulario[n] : "(inicio)";
+    return ficha;
+  }));
+
+  const mejores = masProbables(8);
+  $("prediccion").textContent = `${vocabulario[mejores[0]]} (${Math.round(probs[mejores[0]] * 100)}%)`;
+  pintarBarras($("barras"), mejores.map(i => ({ nombre: vocabulario[i], p: probs[i] })), k => {
+    escribir(mejores[k]);
+    predecir();
+  });
+  esquema.mostrar(capas);
+  mostrarNeurona(esquema.elegida.capa, esquema.elegida.i);
+}
+
+/**
+ * Números de las palabras más probables, de mayor a menor.
+ * @param {number} cuantas
+ * @returns {number[]}
+ */
+function masProbables(cuantas) {
+  return probs.map((_, i) => i).filter(i => i !== RARA).sort((a, b) => probs[b] - probs[a]).slice(0, cuantas);
+}
+
+/* ============================================================================
+ * 3. ESCRIBIR
+ * ============================================================================ */
+
+/**
+ * Sortea la palabra siguiente. La temperatura cambia el reparto de papeletas:
+ * por debajo de 1, las favoritas ganan ventaja; por encima, la pierden.
+ *
+ * @param {number} temperatura
+ * @returns {number}
+ */
+function sortear(temperatura) {
+  const papeletas = probs.map((p, i) => (i === RARA ? 0 : Math.pow(p, 1 / temperatura)));
+  // bola: punto al azar entre todas las papeletas; se van restando hasta caer en una.
+  let bola = Math.random() * papeletas.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < papeletas.length; i++) {
+    bola -= papeletas[i];
+    if (bola < 0) return i;
+  }
+  return PUNTO;
+}
+
+/**
+ * Añade una palabra al texto.
+ * @param {number} n
+ */
+function escribir(n) {
+  $("texto").value = pegar($("texto").value, vocabulario[n]);
+}
+
+/**
+ * Escribe palabras sorteadas, una a una y a la vista.
+ *
+ * @param {number} maximo Cuántas como mucho. Se para antes si acaba la frase.
+ */
+async function continuar(maximo) {
+  esquema.foco = null;
+  ocupado(true);
+  for (let k = 0; k < maximo; k++) {
+    calcular();
+    const n = sortear(Number($("temperatura").value));
+    escribir(n);
+    predecir();
+    $("texto").scrollTop = $("texto").scrollHeight;
+    if (FINALES.includes(vocabulario[n])) break;
+    if (maximo > 1) await new Promise(seguir => setTimeout(seguir, 90));
+  }
+  ocupado(false);
+}
+
+/* ============================================================================
+ * 4. INTERFAZ
+ * ============================================================================ */
+
+/**
+ * Lista de palabras con una barra según su peso: verde activa, magenta frena.
+ * @param {string} titulo
+ * @param {{nombre: string, valor: number}[]} filas
+ * @returns {string} HTML.
+ */
+function listaDePesos(titulo, filas) {
+  const max = Math.max(0.05, ...filas.map(f => Math.abs(f.valor)));
+  return `<h3>${titulo}</h3>` + filas.map(({ nombre, valor }) => `
+    <div class="ex-row"><span>${nombre}</span>
+      <div style="color:${valor >= 0 ? "#4ade80" : "#e879c9"}"><div class="ex-bar" style="width:${Math.abs(valor) / max * 100}%"></div></div>
+      <span>${valor >= 0 ? "+" : "−"}${Math.abs(valor).toFixed(1)}</span></div>`).join("");
+}
+
+/**
+ * Muestra en qué palabras se fija una neurona oculta y qué efecto tiene tu texto.
+ * @param {number} capa Siempre 1: solo hay una capa oculta.
+ * @param {number} i
+ */
+function mostrarNeurona(capa, i) {
+  $("neurona").value = `${capa}-${i}`;
+  const pesos = red.pesos[0][i];
+  // orden: palabras ordenadas por su peso cuando son la última escrita. Solo las
+  // 500 más frecuentes: de las demás la red ha visto pocos ejemplos.
+  const orden = vocabulario.slice(0, 500).map((nombre, n) => ({ nombre, valor: pesos[entradaDe(n, CONTEXTO - 1)] }))
+    .slice(PUNTO).sort((a, b) => b.valor - a.valor);
+  $("filtroPalabras").innerHTML =
+    listaDePesos("Su filtro: última palabra que la activa", orden.slice(0, 5)) +
+    listaDePesos("... y que la frena", orden.slice(-5).reverse()) +
+    listaDePesos("Efecto de tu texto", contexto.map((n, sitio) => ({ nombre: vocabulario[n], valor: pesos[entradaDe(n, sitio)] })));
+  $("datosNeurona").textContent = `Oculta #${i} · activación: ${Math.round(esquema.capas[1][i] * 100)}% · sesgo: ${red.sesgos[0][i].toFixed(2)}`;
+}
+
+/**
+ * Escribe con número el atrevimiento elegido.
+ */
+function mostrarTemperatura() {
+  $("valorTemperatura").textContent = Number($("temperatura").value).toFixed(1).replace(".", ",");
+}
+
+// esquema: dibujo de la red. Solo enseña las 10 palabras más probables.
+const esquema = new Esquema({
+  canvas: $("esquema"), resumen: $("resumen"), red: () => red,
+  entrada: {
+    titulo: "Tu texto",
+    lista: () => contexto.map((n, sitio) => ({ i: entradaDe(n, sitio), nombre: vocabulario[n] }))
+  },
+  salida: { titulo: "Palabra siguiente", lista: () => masProbables(10) },
+  nombreSalida: i => vocabulario[i],
+  alElegir: mostrarNeurona,
+  vacio: "Escribe algo para ver qué neuronas deciden."
+});
+prepararSelector($("neurona"), esquema);
+
+// Principios de frase para probar. Todas sus palabras están en el vocabulario.
+for (const principio of ["En un lugar de la Mancha", "Don Quijote", "Respondió Sancho", "Señor caballero", "La hermosa Dulcinea"]) {
+  const boton = document.createElement("button");
+  boton.className = "ficha";
+  boton.textContent = principio;
+  boton.onclick = () => { $("texto").value = principio; esquema.foco = null; predecir(); };
+  $("principios").append(boton);
+}
+
+$("cuantoContexto").textContent = CONTEXTO;
+$("texto").oninput = () => { esquema.foco = null; predecir(); };
+$("temperatura").oninput = mostrarTemperatura;
+$("btnFrase").onclick = () => continuar(60);
+$("btnPalabra").onclick = () => continuar(1);
+$("btnBorrar").onclick = () => { $("texto").value = ""; esquema.foco = null; predecir(); };
+$("estado").textContent = `Conoce ${vocabulario.length.toLocaleString("es")} palabras y tiene ${red.contarParametros().toLocaleString("es")} pesos y sesgos.`;
+
+mostrarTemperatura();
+predecir();
+</script>
+</body>
+</html>

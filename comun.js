@@ -670,5 +670,9 @@ function prepararSelector(lista, esquema) {
  * @param {boolean} si
  */
 function ocupado(si) {
-  document.querySelectorAll("main button, main input").forEach(b => { b.disabled = si; });
+  document.querySelectorAll("main button, main input, main textarea").forEach(b => { b.disabled = si; });
 }
+
+// Node (el programa entrenar-libro.js) necesita que se le diga qué puede usar.
+// En el navegador, "module" no existe y esta línea no hace nada.
+if (typeof module !== "undefined") module.exports = { RedCapas, softmax };

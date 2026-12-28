@@ -1,6 +1,6 @@
 # Redes neuronales en JavaScript, por dentro
 
-Cinco redes neuronales pequeñas que se entrenan en el navegador y enseñan sus
+Seis redes neuronales pequeñas que funcionan en el navegador y enseñan sus
 capas mientras funcionan. El código está comentado paso a paso y cada ejemplo
 tiene un tutorial con capturas. Es un proyecto de pruebas, pensado para aprender.
 
@@ -10,6 +10,7 @@ tiene un tutorial con capturas. Es un proyecto de pruebas, pensado para aprender
 |---|---|---|
 | Números | Reconoce una cifra dibujada a mano | 256 → 32 → 10 |
 | Texto | Propone la palabra siguiente de una frase | 402 → 32 → 134 |
+| Escribe como Cervantes | Continúa una frase tras haber leído el Quijote | 12000 → 96 → 3000 |
 | Dibujos | Distingue cabezas de gato, de perro y caras | 576 → 32 → 16 → 3 |
 | Fotos | Hace lo mismo con fotos, apoyándose en MobileNet | 256 → 32 → 3 |
 | Escribe y dibuja | Dibuja un gato o un perro a partir de un texto | 12 → 48 → 1600 |
@@ -17,7 +18,8 @@ tiene un tutorial con capturas. Es un proyecto de pruebas, pensado para aprender
 ## Cómo usarlo
 
 1. Elige un ejemplo en la portada. Si empiezas de cero, el de los números.
-2. Pulsa el botón azul de entrenar. Hasta entonces, la red responde al azar.
+2. Pulsa el botón azul de entrenar. Hasta entonces, la red responde al azar. La de
+   Cervantes ya viene entrenada.
 3. Escribe, dibuja o elige una foto, y toca las neuronas para ver qué hacen.
 4. El botón **?** abre el tutorial de ese ejemplo.
 
@@ -49,6 +51,15 @@ tipografías y deformados al azar (giro, inclinación, anchura y grosor).
 Para experimentar, cambia en `numeros.html` las constantes `HIDDEN_SIZE`
 (neuronas ocultas) o `VARIANTS` (cantidad de ejemplos base).
 
+## Volver a entrenar la red de Cervantes
+
+Solo hace falta Node, sin instalar nada más. Tarda unos minutos.
+
+```bash
+curl -L https://www.gutenberg.org/cache/epub/2000/pg2000.txt -o quijote.txt
+node entrenar-libro.js quijote.txt cervantes-datos.js
+```
+
 ## Limitaciones
 
 - Las redes siempre eligen una respuesta, aunque la entrada no tenga sentido.
@@ -63,6 +74,7 @@ envían tus datos.
 
 ## Créditos
 
+- Texto del Quijote: [Proyecto Gutenberg](https://www.gutenberg.org/ebooks/2000), dominio público.
 - Fotos de gatos y perros: [Oxford-IIIT Pet Dataset](https://www.robots.ox.ac.uk/~vgg/data/pets/), CC BY-SA 4.0.
 - Retratos: NASA y Wikimedia Commons, dominio público.
 - MobileNet v1 y TensorFlow.js, de Google, con licencia Apache 2.0.

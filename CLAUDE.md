@@ -4,12 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Five educational neural networks that run in the browser, with no build step, linter or test suite. Open any page directly (`file://` must keep working). GitHub Pages serves the root of `master` at https://malbot042.github.io/neurona/.
+Six educational neural networks that run in the browser, with no build step, linter or test suite. Open any page directly (`file://` must keep working). GitHub Pages serves the root of `master` at https://malbot042.github.io/neurona/.
 
 | App | Help page | Network |
 |---|---|---|
 | `numeros.html` (digits) | `ayuda.html` | 256 → 32 → 10, self-contained script |
 | `texto.html` (next word) | `ayuda-texto.html` | 402 → 32 → 134; grows when new words are taught |
+| `cervantes.html` (writes like Cervantes) | `ayuda-cervantes.html` | 12000 → 96 → 3000, pretrained with Node |
 | `dibujos.html` (cat, dog or face drawings) | `ayuda-dibujos.html` | 576 → 32 → 16 → 3 |
 | `fotos.html` (cat, dog or face photos) | `ayuda-fotos.html` | MobileNet features → 256 → 32 → 3 |
 | `generador.html` (text to drawing) | `ayuda-generador.html` | 12 → 48 → 1600, sigmoid output |
@@ -67,6 +68,8 @@ Things that are easy to break:
 - `RedCapas` weights are `pesos[layer][target][source]`, and each row is a `Float32Array`. Training speed depends on the plain loops in `forward()` and `train()`: rewriting them with `map` or `for...of` made the generator several times slower.
 - `entrenar()` is async and yields to the browser. Disable the controls with `ocupado(true)` while it runs.
 - In `texto.html`, a word owns `CONTEXTO` consecutive inputs, so adding a word only appends weights (`ampliarRed()`).
+- `cervantes.html` never trains. `node entrenar-libro.js quijote.txt cervantes-datos.js` creates its weights (about 13 minutes with 8 threads in power-saver mode); the book is not in the repo. Do not edit `cervantes-datos.js` by hand. `palabras.js` is shared by the page and the trainer: changing how it splits text requires retraining. `ayuda-cervantes.html` hardcodes the accuracy and sample sentences of the published weights.
+- `comun.js` and `palabras.js` end with a `module.exports` guard so that Node can load them. Keep them free of DOM access at load time.
 - In `dibujos.html`, `#mini` is a working buffer, like `#preview` in the digits app.
 - `fotos.html` needs a connection: TensorFlow.js from jsDelivr (pinned, with SRI) and MobileNet v1 0.25 from Google. Sample photos are data URIs because a canvas is tainted by local image files under `file://`. Features are divided by 2 (range 0 to 3), both live and in `fotos-datos.js`. Keep the photo credits in `ayuda-fotos.html`: the cat and dog photos are CC BY-SA 4.0.
 

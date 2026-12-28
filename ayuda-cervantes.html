@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cómo imita una red el estilo de Cervantes</title>
+  <link rel="stylesheet" href="ayuda.css" />
+</head>
+<body>
+
+<nav aria-label="Índice">
+  <div class="toc">
+    <a class="back" href="cervantes.html">← Ir a la aplicación</a><br><a href="index.html">Todos los ejemplos</a>
+    <ol>
+      <li><a href="#inicio">Primeros pasos</a></li>
+      <li><a href="#escala">1. De 104 frases a un libro</a></li>
+      <li><a href="#entrenar">2. Entrenar fuera del navegador</a></li>
+      <li><a href="#examen">3. Un examen de verdad</a></li>
+      <li><a href="#escribir">4. Escribir con más o menos atrevimiento</a></li>
+      <li><a href="#preguntas">5. Por qué no responde preguntas</a></li>
+      <li><a href="#ver">6. Ver la red por dentro</a></li>
+      <li><a href="#pesos">7. Un millón de pesos en 2 MB</a></li>
+      <li><a href="#experimentos">8. Experimentos</a></li>
+      <li><a href="#funciones">Todas las funciones</a></li>
+      <li><a href="#creditos">Origen del texto</a></li>
+    </ol>
+  </div>
+</nav>
+
+<header>
+  <h1>Cómo imita una red el estilo de Cervantes</h1>
+  <p class="lead">Una red ha leído el Quijote entero y ahora escribe frases que suenan a Cervantes, aunque no quieran decir nada. Este tutorial explica cómo se entrena fuera del navegador y por qué no puede contestar preguntas.</p>
+  <p>Es la misma idea del <a href="ayuda-texto.html">ejemplo de texto</a>, pero con un libro de verdad. Conviene leer antes ese tutorial.</p>
+</header>
+
+<main>
+
+<section id="inicio">
+  <h2>Primeros pasos</h2>
+  <ol>
+    <li>Pulsa <strong>Escribir una frase</strong>. No hay que entrenar nada: la red ya viene entrenada.</li>
+    <li>Escribe otro comienzo o elige uno de la lista, y repite. Cada vez sale algo distinto.</li>
+    <li>Mueve el <strong>atrevimiento</strong> y compara.</li>
+  </ol>
+  <figure><img src="capturas/cervantes-app.webp" width="1060" height="1396" alt="La aplicación continúa un texto que empieza por «Respondió Sancho»" loading="lazy" /></figure>
+  <p>Todo ocurre en tu navegador: lo que escribes no se envía a ningún sitio.</p>
+</section>
+
+<section id="escala">
+  <h2>1. De 104 frases a un libro</h2>
+  <div class="scroll"><table>
+    <tr><th></th><th>Ejemplo de texto</th><th>El Quijote</th></tr>
+    <tr><td>Texto leído</td><td>104 frases</td><td>429.802 palabras y signos</td></tr>
+    <tr><td>Palabras que conoce</td><td>134</td><td>3000</td></tr>
+    <tr><td>Palabras que mira</td><td>3</td><td>4</td></tr>
+    <tr><td>Neuronas ocultas</td><td>32</td><td>96</td></tr>
+    <tr><td>Pesos y sesgos</td><td>17.318</td><td>1.443.096</td></tr>
+    <tr><td>Entrenamiento</td><td>Segundos, en la página</td><td>13 minutos, fuera de ella</td></tr>
+  </table></div>
+  <p>El libro tiene 22.344 palabras y signos distintos, pero unas pocas se repiten sin parar: con las 500 más frecuentes ya se cubre el 76 % del texto, y con 3000, el 90,4 %. Las demás se cambian por una marca, «(rara)», que la red puede leer pero nunca escribe.</p>
+  <p>Los signos de puntuación cuentan como palabras. Así aprende también dónde poner las comas, que en Cervantes son muchas.</p>
+</section>
+
+<section id="entrenar">
+  <h2>2. Entrenar fuera del navegador</h2>
+  <p>Con tantos datos, entrenar en la página sería muy lento. Lo hace antes un programa, <code>entrenar-libro.js</code>, que se ejecuta con <a href="https://nodejs.org">Node</a> y usa la misma red que la web:</p>
+  <pre tabindex="0"><code class="language-bash">curl -L https://www.gutenberg.org/cache/epub/2000/pg2000.txt -o quijote.txt
+node entrenar-libro.js quijote.txt cervantes-datos.js</code></pre>
+  <p>Hace falta entrenar solo una vez. El resultado, <code>cervantes-datos.js</code>, contiene las palabras y los pesos ya aprendidos.</p>
+  <h3>No guardar los ceros</h3>
+  <p>Cada ejemplo tiene 12.000 entradas y solo 4 encendidas. Guardarlas todas no cabría en la memoria, así que <code>encendidasEn</code> apunta solo esas 4 posiciones:</p>
+  <pre tabindex="0"><code class="language-javascript">function encendidasEn(numeros, posicion) {
+  return Array.from({ length: opciones.contexto }, (_, sitio) =&gt; {
+    const donde = posicion - opciones.contexto + sitio;
+    return (donde &lt; 0 ? PUNTO : numeros[donde]) * opciones.contexto + sitio;
+  });
+}</code></pre>
+  <h3>Corregir solo lo que importa</h3>
+  <p>En cada paso hay 3000 respuestas que corregir, casi todas con un error minúsculo. <code>aprender</code> se ahorra la mayoría sin hacer trampa: en vez de dar siempre un paso diminuto, da uno mayor de vez en cuando.</p>
+  <pre tabindex="0"><code class="language-javascript">let error = (s === correcta ? 1 : 0) - probs[s];
+if (s !== correcta &amp;&amp; probs[s] &lt; MINIMO) {
+  if (Math.random() * MINIMO &gt; probs[s]) continue;
+  error = -MINIMO;</code></pre>
+  <p>Además reparte el trabajo entre varios procesadores, que corrigen a la vez la misma red.</p>
+</section>
+
+<section id="examen">
+  <h2>3. Un examen de verdad</h2>
+  <p>Uno de cada diez trozos del libro se aparta y no se estudia nunca. Con ellos se mide si la red ha aprendido o solo ha memorizado:</p>
+  <div class="scroll"><table>
+    <tr><th></th><th class=n>Acierta a la primera</th><th class=n>Entre cinco</th></tr>
+    <tr><td>Decir siempre «,»</td><td class=n>9,9 %</td><td class=n>—</td></tr>
+    <tr><td>Contar qué palabra sigue más a cada una</td><td class=n>17,8 %</td><td class=n>—</td></tr>
+    <tr><td>La red, tras 1 repaso</td><td class=n>17,8 %</td><td class=n>39,5 %</td></tr>
+    <tr><td><strong>La red, tras 8 repasos</strong></td><td class=n><strong>21,6 %</strong></td><td class=n><strong>44,5 %</strong></td></tr>
+  </table></div>
+  <p>Parece poco, pero ni una persona acertaría siempre: tras «dijo que» caben cientos de palabras. La mejora sobre contar parejas es modesta, y viene de mirar cuatro palabras en lugar de una.</p>
+  <p>Donde el libro se repite, en cambio, acierta casi siempre:</p>
+  <div class="scroll"><table>
+    <tr><th>Texto</th><th>Siguiente</th><th class=n>Probabilidad</th></tr>
+    <tr><td>la señora Dulcinea del</td><td>Toboso</td><td class=n>98 %</td></tr>
+    <tr><td>caballero de la Triste</td><td>figura</td><td class=n>92 %</td></tr>
+    <tr><td>vuestra</td><td>merced</td><td class=n>90 %</td></tr>
+    <tr><td>dijo don</td><td>Quijote</td><td class=n>88 %</td></tr>
+  </table></div>
+</section>
+
+<section id="escribir">
+  <h2>4. Escribir con más o menos atrevimiento</h2>
+  <p>La red da probabilidades y <code>sortear</code> elige. El atrevimiento, que se suele llamar <strong>temperatura</strong>, cambia el reparto: por debajo de 1 favorece a las palabras más probables, y por encima da más opciones a las raras.</p>
+  <pre tabindex="0"><code class="language-javascript">function sortear(temperatura) {
+  const papeletas = probs.map((p, i) =&gt; (i === RARA ? 0 : Math.pow(p, 1 / temperatura)));
+  // bola: punto al azar entre todas las papeletas; se van restando hasta caer en una.
+  let bola = Math.random() * papeletas.reduce((a, b) =&gt; a + b, 0);
+  for (let i = 0; i &lt; papeletas.length; i++) {
+    bola -= papeletas[i];
+    if (bola &lt; 0) return i;
+  }
+  return PUNTO;
+}</code></pre>
+  <p>Estas frases las escribió la red en una prueba, continuando «Respondió Sancho»:</p>
+  <div class="scroll"><table>
+    <tr><th>Atrevimiento</th><th>Resultado</th></tr>
+    <tr><td>0,2</td><td>Respondió Sancho, y, con todo eso, me ha de ser de la tierra.</td></tr>
+    <tr><td>0,7</td><td>Respondió Sancho, y no había querido salir; y, aunque el autor de la misma culpa, a lo menos, a lo que fuere de comer, que no me ha puesto en el caso que le había de haber parecido que la que se estaba.</td></tr>
+    <tr><td>1,2</td><td>Respondió Sancho cosas cosas en el lugar veo fuera por donde ella se tienes cansado, con más llegado la procesión...</td></tr>
+  </table></div>
+  <p>De <code>escribir</code> cada palabra con sus espacios y mayúsculas se encarga <code>pegar</code>, y <code>continuar</code> repite hasta que sale un punto o llega a 60 palabras.</p>
+</section>
+
+<section id="preguntas">
+  <h2>5. Por qué no responde preguntas</h2>
+  <p>Prueba a escribir «¿Quién es Sancho Panza?». En nuestra prueba siguió así:</p>
+  <blockquote><p>Gobernador, por cierto que se llaman escrito, le dijo: ¿adónde, Sancho?</p></blockquote>
+  <p>Que diga «gobernador» parece una respuesta, porque Sancho gobierna una ínsula, pero es casualidad: con otro sorteo sale otra cosa. La red <strong>continúa</strong> el texto; no busca nada en él.</p>
+  <p>Algo del libro sí se le ha quedado. Tras «Sancho Panza, su», la palabra más probable es «escudero» (25 %), por delante de «hija» (6 %). Pero no es un dato que pueda consultar ni explicar, solo palabras que suelen ir juntas.</p>
+  <p>Para responder harían falta mucha más memoria que 4 palabras, muchísimo más texto y ejemplos de preguntas con su respuesta. Así se entrenan los modelos con los que se conversa.</p>
+</section>
+
+<section id="ver">
+  <h2>6. Ver la red por dentro</h2>
+  <figure><img src="capturas/cervantes-neurona.webp" width="982" height="594" alt="La neurona 17, que se enciende con «don» y apoya a Quijote, Antonio y Fernando" loading="lazy" />
+    <figcaption>La neurona #17, la que más apoya «Quijote» después de «dijo don».</figcaption></figure>
+  <p>La enciende «don» (+3,3), y suma a varios nombres que lo llevan: Quijote, Antonio, Fernando, Lorenzo. Pero no es «la neurona de los nombres»: también se enciende con «podría» o «suele», y entonces apoya «ser» y «decirse». Con 96 neuronas para 3000 palabras, cada una tiene que servir para varias cosas.</p>
+</section>
+
+<section id="pesos">
+  <h2>7. Un millón de pesos en 2 MB</h2>
+  <p>Un peso normal ocupa 4 bytes, y escrito como texto, más. <code>comprimir</code> redondea cada uno a un número entero entre −127 y 127, que cabe en un byte, y guarda una escala por neurona. <code>abrirRed</code> deshace la operación con ayuda de <code>descodificar</code>:</p>
+  <pre tabindex="0"><code class="language-javascript">function abrirRed() {
+  const v = vocabulario.length;
+  // Se crea diminuta y se le cambian los pesos: así no se sortean millones de números.
+  const nueva = new RedCapas([1, 1, 1]);
+  nueva.tamanos = [v * CONTEXTO, DATOS_LIBRO.ocultas, v];
+  DATOS_LIBRO.capas.forEach((capa, c) =&gt; {
+    const bytes = new Int8Array(descodificar(capa.pesos));
+    const escalas = new Float32Array(descodificar(capa.escalas));
+    // n: cuántos pesos tiene cada neurona de esta capa.
+    const n = nueva.tamanos[c];
+    nueva.pesos[c] = Array.from(escalas, (escala, j) =&gt;
+      Float32Array.from(bytes.subarray(j * n, (j + 1) * n), byte =&gt; byte * escala));
+    nueva.sesgos[c] = new Float32Array(descodificar(capa.sesgos));
+  });
+  return nueva;
+}</code></pre>
+  <p>El redondeo apenas se nota: repetimos parte del examen con los pesos redondeados y acertó el 21,4 %. Los modelos de lenguaje grandes usan el mismo truco, llamado <strong>cuantización</strong>, para caber en un ordenador personal.</p>
+</section>
+
+<section id="experimentos">
+  <h2>8. Experimentos</h2>
+  <ul>
+    <li>Pon el atrevimiento al mínimo y pide varias frases. Verás qué muletillas repite.</li>
+    <li>Escribe con palabras de hoy, como «el teléfono». La ficha saldrá en rojo: no la conoce.</li>
+    <li>Entrena con otro libro de dominio público y compara. Si no tiene «Capítulo primero», se usa el archivo entero: quita antes a mano lo que sobre.</li>
+    <li>Entrena con <code>--ocultas=32</code> o <code>--contexto=2</code> y mira cuánto baja el acierto.</li>
+  </ul>
+</section>
+
+<section id="funciones">
+  <h2>Todas las funciones</h2>
+  <h3>En la página, <code>cervantes.html</code></h3>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th><th>Dónde se nota</th></tr>
+    <tr><td><code>descodificar</code>, <code>abrirRed</code></td><td>Reconstruyen la red guardada</td><td>Al abrir la página</td></tr>
+    <tr><td><code>buscar</code></td><td>Número de una palabra, con o sin acentos</td><td>Fichas</td></tr>
+    <tr><td><code>contextoDe</code>, <code>entradaDe</code></td><td>Eligen las 4 últimas palabras y su entrada</td><td>Fichas</td></tr>
+    <tr><td><code>calcular</code></td><td>Pasa el texto por la red</td><td>No se ve</td></tr>
+    <tr><td><code>predecir</code></td><td>Predice y actualiza la página</td><td>Toda la página</td></tr>
+    <tr><td><code>masProbables</code></td><td>Ordena las palabras</td><td>Barras y esquema</td></tr>
+    <tr><td><code>sortear</code></td><td>Elige palabra según el atrevimiento</td><td>Escribir una frase</td></tr>
+    <tr><td><code>escribir</code>, <code>continuar</code></td><td>Añaden una palabra o una frase</td><td>Botones</td></tr>
+    <tr><td><code>listaDePesos</code>, <code>mostrarNeurona</code></td><td>Muestran el filtro de una neurona</td><td>Panel derecho</td></tr>
+    <tr><td><code>mostrarTemperatura</code></td><td>Escribe el valor del atrevimiento</td><td>Control de atrevimiento</td></tr>
+  </table></div>
+  <h3>Al entrenar, <code>entrenar-libro.js</code></h3>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th></tr>
+    <tr><td><code>limpiar</code></td><td>Deja solo la novela, sin licencia ni prólogos</td></tr>
+    <tr><td><code>crearVocabulario</code></td><td>Elige las palabras más frecuentes</td></tr>
+    <tr><td><code>encendidasEn</code></td><td>Apunta las 4 entradas encendidas</td></tr>
+    <tr><td><code>redCompartida</code></td><td>Crea la red en una memoria común a todos los hilos</td></tr>
+    <tr><td><code>predecir</code>, <code>aprender</code></td><td>Lo mismo que <code>forward</code> y <code>train</code>, con atajos</td></tr>
+    <tr><td><code>trabajar</code>, <code>repartir</code></td><td>Reparten el trabajo entre procesadores</td></tr>
+    <tr><td><code>comprimir</code></td><td>Redondea los pesos a un byte</td></tr>
+    <tr><td><code>principal</code></td><td>Lee, entrena, examina y guarda</td></tr>
+  </table></div>
+  <h3>En los dos, <code>palabras.js</code></h3>
+  <div class="scroll"><table>
+    <tr><th>Función</th><th>Qué hace</th></tr>
+    <tr><td><code>partir</code></td><td>Separa palabras y signos</td></tr>
+    <tr><td><code>sinAcentos</code></td><td>Simplifica una palabra para buscarla</td></tr>
+    <tr><td><code>pegar</code></td><td>Vuelve a montar el texto</td></tr>
+  </table></div>
+</section>
+
+<section id="creditos">
+  <h2>Origen del texto</h2>
+  <p><cite>El ingenioso hidalgo don Quijote de la Mancha</cite> (1605 y 1615), de Miguel de Cervantes, es de dominio público. El texto procede del <a href="https://www.gutenberg.org/ebooks/2000">Proyecto Gutenberg</a>.</p>
+</section>
+
+</main>
+<!-- Colorea el código. Si no hay conexión, se lee igual, pero sin colores. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>if (window.hljs) hljs.highlightAll();</script>
+</body>
+</html>
